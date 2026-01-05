@@ -294,9 +294,12 @@ if ( STATEtest ){
   #calculate ROC grouping variable
   #specify the PHENE variable above
   data$ROC <- as.numeric(data[PHENE] >= cutoff)
+  cat("\nNumber of subjects with ROC = 1 (high phene) after filtering:", sum(data$ROC == 1, na.rm = TRUE), "\n")
   #Split dataset by cohort##
   data <- data[data$TestCohort == 1,]
+  cat("\nNumber of subjects with ROC = 1 (high phene) after split:", sum(data$ROC == 1, na.rm = TRUE), "\n")
   testName <- "STATE"
+  cat("Total subjects after filtering:", nrow(data), "\n")
   
 }
 
@@ -510,7 +513,12 @@ for (i in 1:(nrow(predictors))) {
         if ( sum(data.subset.Gender.Dx$ROC) > 0 & 0 %in% data.subset.Gender.Dx$ROC & length(data.subset.Gender.Dx$ROC) > 2){
           
           #fit ROC and save to rocFit variable
-          rocFit <- roc.area(data.subset.Gender.Dx$ROC,data.subset.Gender.Dx$PREDICTOR)
+          rocFit <- tryCatch({
+            roc.area(data.subset.Gender.Dx$ROC, data.subset.Gender.Dx$PREDICTOR)
+          }, error = function(e) {
+            cat("roc.area failed for predictor", predictor, "in subset", sex, "-", dx, ":", e$message, "\n")
+            list(n.events = NA, n.noevents = NA, n.total = NA, A = NA, p.value = NA)
+          })
           
           
           #if the user wants to correct ties then we use the wilcoxon test for 
@@ -519,7 +527,12 @@ for (i in 1:(nrow(predictors))) {
             p.value <- rocFit$p.value
           }
           if (correctTies == TRUE){
-            p.value <- pvalue(wilcox_test(formula = PREDICTOR ~ as.factor(ROC), data=data.subset.Gender.Dx, alternative="less" ))
+            p.value <- tryCatch({
+              pvalue(wilcox_test(formula = PREDICTOR ~ as.factor(ROC), data=data.subset.Gender.Dx, alternative="less"))
+            }, error = function(e) {
+              cat("Wilcox test skipped for predictor", predictor, "in subset", sex, "-", dx, ":", e$message, "\n")
+              NA
+            })
           }
           
           #continue to populate the table row with data from the AUC
@@ -539,23 +552,24 @@ for (i in 1:(nrow(predictors))) {
           }
           
           # if there's a single negative predictor, flip the sign of the R in the pearson correlation
-          if ( singleNegativePredictor) {
-            corFit <- cor.test( ~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
-            corFit$estimate <- -corFit$estimate
-          } else {
-            corFit <- cor.test(~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
-          }
-          tableRow <- c(tableRow, corFit$estimate, corFit$p.value)
-        } else{
-          
-          #if you couldn't calculate all these values, fill the table with "NA" values instead of crashing
+          corFit <- tryCatch({
+              if (singleNegativePredictor) {
+                cf <- cor.test(~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
+                cf$estimate <- -cf$estimate
+                cf
+              } else {
+                cor.test(~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
+              }
+            }, error = function(e) {
+              cat("cor.test failed for predictor", predictor, ":", e$message, "\n")
+              list(estimate = NA, p.value = NA)
+            })
+            tableRow <- c(tableRow, corFit$estimate, corFit$p.value)
 
-          #if ((dx == 'F' && sex == 'M') || (dx == 'M' && sex == 'F')) {
-            # Do not add row
-          #} else {
+          } else {
+            cat("Main stats skipped for predictor", predictor, "in subset", sex, "-", dx, ": insufficient variation (high:", sum(data.subset.Gender.Dx$ROC == 1), "low:", sum(data.subset.Gender.Dx$ROC == 0), "total:", nrow(data.subset.Gender.Dx), ")\n")
             tableRow <- c(tableRow, "NA", "NA", "NA", "NA", "NA", "NA", "NA")
-          #}
-        }
+          }
         
         
         
@@ -569,10 +583,18 @@ for (i in 1:(nrow(predictors))) {
             tableRow <- c(tableRow, "NA")
           } else {      
             #All t-test between presence of SI and no SI
-            tFit <- t.test(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 1],
-                data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 0],       
-                alternative = "greater" )
-          
+            tFit <- tryCatch({
+              if (sum(data.subset.Gender.Dx$ROC) > 1 & 0 %in% data.subset.Gender.Dx$ROC) {
+                t.test(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 1],
+                      data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 0],
+                      alternative = "greater")
+              } else {
+                list(p.value = NA)
+              }
+            }, error = function(e) {
+              cat("t.test skipped for predictor", predictor, ":", e$message, "\n")
+              list(p.value = NA)
+            })
             tableRow <- c(tableRow, tFit$p.value)
           }
         } else{
@@ -588,20 +610,25 @@ for (i in 1:(nrow(predictors))) {
             oddsRatio <- "NA"
             oddsPvalue <- "NA"
           }else{
-            coxFit <- coxph(formula = Surv(data.subset.Gender.Dx$time, data.subset.Gender.Dx$ROC) ~ data.subset.Gender.Dx$PREDICTOR)
+            coxFit <- tryCatch({
+              coxph(formula = Surv(data.subset.Gender.Dx$time, data.subset.Gender.Dx$ROC) ~ data.subset.Gender.Dx$PREDICTOR)
+            }, error = function(e) {
+              cat("coxph failed for predictor", predictor, "in subset", sex, "-", dx, ":", e$message, "\n")
+              NULL
+            })
             
-            if (!(summary(coxFit)$coefficients[[4]] == "NaN")){
-              
+            if (is.null(coxFit)) {
+              oddsRatio  <- "Did not converge"
+              oddsPvalue <- "Did not converge"
+            } else if (!(summary(coxFit)$coefficients[[4]] == "NaN")) {
               oddsRatio <- summary(coxFit)$coefficients[[2]]
               oddsPvalue <- summary(coxFit)$coefficients[[5]]
               rm(coxFit)
-            }else{
+            } else {
               oddsRatio  <- "Did not converge"
               oddsPvalue <- "Did not converge"
             }
           }
-          
-          
           
           tableRow <- c(tableRow, oddsRatio, oddsPvalue)
         }
@@ -740,6 +767,16 @@ csvOutput <- paste0(csvOutput, ".csv")
 # Write the table to the output file and print a statement with a label and the file name
 # so that the calling code can find the file
 #--------------------------------------------------------------------------------------------
+
+if (nrow(table) == 0) {
+  cat("\nWARNING: No predictions added — table empty! Adding diagnostic row.\n")
+  tableRow <- c("None", "None", "No qualifying data", "N/A", "0", "0", "0", "NA", "NA", "NA", "NA", "NA")
+  if (stateFirstYearHosp | stateFutureHosp | FIRSTYEARtest | FUTUREtest | DEATHtest) {
+    tableRow <- c(tableRow, "NA", "NA")
+  }
+  table <- rbind(table, tableRow)
+}
+
 write.csv(table, file=csvOutput)
 cat("\nPrediction output file created: ", csvOutput, "\n")
 
