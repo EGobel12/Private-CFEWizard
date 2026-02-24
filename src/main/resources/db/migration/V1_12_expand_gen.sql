@@ -1,17 +1,17 @@
-ALTER TABLE hugenassoc MODIFY relevantDisorder VARCHAR(255);
-ALTER TABLE hugenassoc MODIFY subDomain VARCHAR(255);
+ALTER TABLE hugeneassoc MODIFY relevantDisorder VARCHAR(255);
+ALTER TABLE hugeneassoc MODIFY subDomain VARCHAR(255);
 
-ALTER TABLE nhgenassoc MODIFY relevantDisorder VARCHAR(255);
+ALTER TABLE nhgeneassoc MODIFY relevantDisorder VARCHAR(255);
 ALTER TABLE nhgenassoc MODIFY subDomain VARCHAR(255);
 
-ALTER TABLE hugencnv MODIFY relevantDisorder VARCHAR(255);
-ALTER TABLE hugencnv MODIFY subDomain VARCHAR(255);
+ALTER TABLE hugenecnv MODIFY relevantDisorder VARCHAR(255);
+ALTER TABLE hugenecnv MODIFY subDomain VARCHAR(255);
 
-ALTER TABLE nhgencnv MODIFY relevantDisorder VARCHAR(255);
-ALTER TABLE nhgencnv MODIFY subDomain VARCHAR(255);
+ALTER TABLE nhgenecnv MODIFY relevantDisorder VARCHAR(255);
+ALTER TABLE nhgenecnv MODIFY subDomain VARCHAR(255);
 
-ALTER TABLE hugenlinkage MODIFY relevantDisorder VARCHAR(255);
-ALTER TABLE hugenlinkage MODIFY subDomain VARCHAR(255);
+ALTER TABLE hugenelinkage MODIFY relevantDisorder VARCHAR(255);
+ALTER TABLE hugenelinkage MODIFY subDomain VARCHAR(255);
 
-ALTER TABLE nhgenlinkage MODIFY relevantDisorder VARCHAR(255);
-ALTER TABLE nhgenlinkage MODIFY subDomain VARCHAR(255);
+ALTER TABLE nhgenelinkage MODIFY relevantDisorder VARCHAR(255);
+ALTER TABLE nhgenelinkage MODIFY subDomain VARCHAR(255);
