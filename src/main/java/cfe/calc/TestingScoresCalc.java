@@ -493,53 +493,76 @@ public class TestingScoresCalc {
         
         
         // FUTURE CROSS-SECTIONAL
+        // FUTURE CROSS-SECTIONAL
         if (this.futureCrossSectional) {
-            log.info("Testing future cross-sectional");
-            testType  = FUTURE;
+            log.info("=== STARTING FUTURE CROSS-SECTIONAL PREDICTION ===");
+            testType = FUTURE;
             studyType = CROSS_SECTIONAL;
+            try {
+                this.rScriptOutputFutureCrossSectional = this.runScript(
+                        testType, studyType,
+                        this.predictionPhene, this.predictionPheneHighCutoff,
+                        this.finalMasterSheetFile,
+                        this.predictorListFile, this.updatedPredictorListTempFile
+                );
+                log.info("Future cross-sectional R script finished. Output length: " + 
+                        (this.rScriptOutputFutureCrossSectional != null ? this.rScriptOutputFutureCrossSectional.length() : "null"));
+            } catch (Exception e) {
+                log.severe("Future cross-sectional R script threw exception: " + e.getMessage());
+                e.printStackTrace();
+            }
 
-            this.rScriptOutputFutureCrossSectional = this.runScript(
-                    testType, studyType,
-                    this.predictionPhene, this.predictionPheneHighCutoff,
-                    //diagnoses, genderDiagnoses,
-                    this.finalMasterSheetFile,
-                    this.predictorListFile, this.updatedPredictorListTempFile
-            );
-            
-            tempFile = FileUtil.createTempFile("future-cross-sectional-r-log-",  ".txt");
-            FileUtils.write(tempFile, this.rScriptOutputFutureCrossSectional, "UTF-8");
+            tempFile = FileUtil.createTempFile("future-cross-sectional-r-log-", ".txt");
+            FileUtils.write(tempFile, this.rScriptOutputFutureCrossSectional != null ? this.rScriptOutputFutureCrossSectional : "null output", "UTF-8");
             this.rScriptOutputFileFutureCrossSectional = tempFile.getAbsolutePath();
-                                
-            DataTable dataTable = this.getRScriptOutputFile(this.rScriptOutputFutureCrossSectional);
-            
-            this.calculateTestingScores(dataTable, testingScoringResultsDataTable, testType, studyType, testingAllScore, testingGenderScore, testingGenderDiagnosisScore);
-            
-            resultsTables.put(CfeResultsSheets.TESTING_FUTURE_CROSS_SECTIONAL, dataTable);
+
+            try {
+                DataTable dataTable = this.getRScriptOutputFile(this.rScriptOutputFutureCrossSectional);
+                log.info("Future cross-sectional CSV loaded successfully: rows = " + dataTable.getNumberOfRows());
+                this.calculateTestingScores(dataTable, testingScoringResultsDataTable, testType, studyType, testingAllScore, testingGenderScore, testingGenderDiagnosisScore);
+                resultsTables.put(CfeResultsSheets.TESTING_FUTURE_CROSS_SECTIONAL, dataTable);
+            } catch (Exception e) {
+                log.severe("Future cross-sectional failed during CSV load or scoring: " + e.getMessage());
+                e.printStackTrace();
+            }
+            log.info("=== END FUTURE CROSS-SECTIONAL ===");
         }
         
         
         // FUTURE LONGITUDINAL
+        // FUTURE LONGITUDINAL
         if (this.futuretLongitudinal) {
-            log.info("Testing future longitudinal");
-            testType  = FUTURE;
+            log.info("=== STARTING FUTURE LONGITUDINAL PREDICTION ===");
+            testType = FUTURE;
             studyType = LONGITUDINAL;
-            this.rScriptOutputFutureLongitudinal = this.runScript(
-                    testType, studyType,
-                    this.predictionPhene, this.predictionPheneHighCutoff,
-                    //diagnoses, genderDiagnoses,
-                    this.finalMasterSheetFile,
-                    this.predictorListFile, this.updatedPredictorListTempFile
-            );
-            
-            tempFile = FileUtil.createTempFile("future-longitudinal-r-log-",  ".txt");
-            FileUtils.write(tempFile, this.rScriptOutputFutureLongitudinal, "UTF-8");
-            this.rScriptOutputFileFutureLongitudinal = tempFile.getAbsolutePath();                    
-            
-            DataTable dataTable = this.getRScriptOutputFile(this.rScriptOutputFutureLongitudinal);
-            
-            this.calculateTestingScores(dataTable, testingScoringResultsDataTable, testType, studyType, testingAllScore, testingGenderScore, testingGenderDiagnosisScore);
-            
-            resultsTables.put(CfeResultsSheets.TESTING_FUTURE_LONGITUDINAL, dataTable);
+            try {
+                this.rScriptOutputFutureLongitudinal = this.runScript(
+                        testType, studyType,
+                        this.predictionPhene, this.predictionPheneHighCutoff,
+                        this.finalMasterSheetFile,
+                        this.predictorListFile, this.updatedPredictorListTempFile
+                );
+                log.info("Future longitudinal R script finished. Output length: " + 
+                        (this.rScriptOutputFutureLongitudinal != null ? this.rScriptOutputFutureLongitudinal.length() : "null"));
+            } catch (Exception e) {
+                log.severe("Future longitudinal R script threw exception: " + e.getMessage());
+                e.printStackTrace();
+            }
+
+            tempFile = FileUtil.createTempFile("future-longitudinal-r-log-", ".txt");
+            FileUtils.write(tempFile, this.rScriptOutputFutureLongitudinal != null ? this.rScriptOutputFutureLongitudinal : "null output", "UTF-8");
+            this.rScriptOutputFileFutureLongitudinal = tempFile.getAbsolutePath();
+
+            try {
+                DataTable dataTable = this.getRScriptOutputFile(this.rScriptOutputFutureLongitudinal);
+                log.info("Future longitudinal CSV loaded successfully: rows = " + dataTable.getNumberOfRows());
+                this.calculateTestingScores(dataTable, testingScoringResultsDataTable, testType, studyType, testingAllScore, testingGenderScore, testingGenderDiagnosisScore);
+                resultsTables.put(CfeResultsSheets.TESTING_FUTURE_LONGITUDINAL, dataTable);
+            } catch (Exception e) {
+                log.severe("Future longitudinal failed during CSV load or scoring: " + e.getMessage());
+                e.printStackTrace();
+            }
+            log.info("=== END FUTURE LONGITUDINAL ===");
         }
         
         
@@ -858,7 +881,13 @@ public class TestingScoresCalc {
 	        Double testingAllScore, Double testingGenderScore, Double testingGenderDiagnosisScore)
 	        throws Exception
 	{   
-	    log.info("Calculating Testing Scores for " + testType + " " + studyType + ".");
+	    log.info("calculateTestingScores called for " + testType + " " + studyType + 
+             ". dataTable null? " + (dataTable == null) + 
+             ". rows = " + (dataTable != null ? dataTable.getNumberOfRows() : "N/A"));
+        if (dataTable == null) {
+            log.warning("dataTable is null — skipping scoring to avoid NPE");
+            return;
+        }
 	    
 	    String oneTailPValueColumnName = "1-tail p-value";
         if (testType == FUTURE) {
@@ -983,27 +1012,30 @@ public class TestingScoresCalc {
             else if (testType == FUTURE) {
                 Double oddsRatio = dataTable.getDoubleValue(i, "Odds.ratio");
                 Double pValueForOddsRatio = dataTable.getDoubleValue(i, "p.value.for.odds.ratio");
+
+                log.info("Future mode - Predictor: " + predictor + 
+                " | oddsRatio = " + (oddsRatio != null ? oddsRatio : "null/'Did not converge'") +
+                " | pValueForOddsRatio = " + (pValueForOddsRatio != null ? pValueForOddsRatio : "null"));
+
                 Double oneTailPValue = pValueForOddsRatio / 2.0;
                 
-                dataTable.setValue(i, oneTailPValueColumnName, oneTailPValue + "");
-                if (oddsRatio > 1 && oneTailPValue < 0.05) {
+                dataTable.setValue(i, oneTailPValueColumnName, oneTailPValue != null ? oneTailPValue + "" : "NA");
+                if (oddsRatio != null && oddsRatio > 1 && oneTailPValue != null && oneTailPValue < 0.05) {
+                    log.info("Future mode - Predictor " + predictor + " QUALIFIES for score (OR > 1 and one-tail p < 0.05)");
                     if (gender.equalsIgnoreCase("All")) {
                         score = testingAllScore;
-                    }
-                    else if (dx != null && gender != null && gender.equalsIgnoreCase("F") && dx.equalsIgnoreCase("F")) { 
-                        score = testingGenderScore; 
-                    }
-                    else if (dx != null && gender != null && gender.equalsIgnoreCase("M") && dx.equalsIgnoreCase("M")) { 
-                        score = testingGenderScore; 
-                    }
-                    else {
+                    } else if (dx != null && gender != null && gender.equalsIgnoreCase("F") && dx.equalsIgnoreCase("F")) {
+                        score = testingGenderScore;
+                    } else if (dx != null && gender != null && gender.equalsIgnoreCase("M") && dx.equalsIgnoreCase("M")) {
+                        score = testingGenderScore;
+                    } else {
                         score = testingGenderDiagnosisScore;
                     }
-                }
-                else {
+                } else {
+                    log.info("Future mode - Predictor " + predictor + " does NOT qualify (score = 0)");
                     score = 0.0;
                 }
-                dataTable.setValue(i, scoreColumnName, score + ""); 
+                dataTable.setValue(i, scoreColumnName, score + "");
             }
             
             //----------------------------------------------------
@@ -1728,7 +1760,7 @@ public class TestingScoresCalc {
         //---------------------------------------------------------------
         // Get the Prediction script output
         //---------------------------------------------------------------
-        String predictionFilePatternString = "Prediction output file created: (.*)";
+        String predictionFilePatternString = "Prediction output file created:.*(/var/lib/tomcat9/work/[^\\n\\r]*\\.csv)";
 
         Pattern predictionFilePattern = Pattern.compile(predictionFilePatternString);
 
@@ -1736,16 +1768,29 @@ public class TestingScoresCalc {
         for (String line: lines) {
             Matcher predictionMatcher = predictionFilePattern.matcher(line);
 
-            if (predictionMatcher.find()) {
-                outputFile = predictionMatcher.group(1).trim();
-                log.info("Prediction output file pattern found: \"" + predictionOutputFile + "\".");
-            }             
+                   if (predictionMatcher.find()) {
+                        outputFile = predictionMatcher.group(1).trim();  // group(1) is the full path
+                        log.info("Extracted full prediction CSV path: \"" + outputFile + "\"");
+} 
         }
-        
         if (outputFile == null || outputFile.isEmpty()) {
             String message = "Can't find output file from Prediction R script.";
             log.severe(message);
+            if (outputFile == null) {
+                log.severe("outputFile is NULL");
+            } else {
+                log.severe("outputFile is EMPTY string (length 0)");
+            }
+
+            log.severe("Full R script output for debugging:\n" + rScriptOutput);
             throw new Exception(message);
+        }
+
+        // Only run the fallback if we have a path but it's incomplete (not starting with the work dir)
+        if (!outputFile.startsWith("/var/lib/tomcat9/work/")) {
+            // Fallback: prepend the known work dir
+            outputFile = "/var/lib/tomcat9/work/" + outputFile.replaceFirst("^/", "");
+            log.info("Fixed incomplete path to: " + outputFile);
         }
         
         DataTable dataTable = new DataTable(null);
@@ -1763,38 +1808,49 @@ public class TestingScoresCalc {
 	 * @throws Exception
 	 */
 	public String runCommand(String[] command) throws Exception {
-		StringBuilder output = new StringBuilder();
-		
-        //Process process = Runtime.getRuntime().exec(command);
-		
-		log.info("run command: " + String.join(" ", command));
+        StringBuilder output = new StringBuilder();
         
-		// This allows debugging:
+        log.info("run command: " + String.join(" ", command));
+        
         ProcessBuilder processBuilder = new ProcessBuilder(command);
-        processBuilder.redirectErrorStream(true); // redirect standard error to standard output
+        // Do NOT redirectErrorStream — we want separate streams to distinguish errors
+        // processBuilder.redirectErrorStream(true);
         
         log.info("Before prediction R script process start");
+        
         Process process = processBuilder.start();
-
-
-	    BufferedReader reader = new BufferedReader(
-	    new InputStreamReader(process.getInputStream()));
-
-	    String line;
-	    while ((line = reader.readLine()) != null) {
-	        output.append(line + "\n");
-	    }
-
-	    log.info("Going to wait for prediction R script process...");
-	    int status = process.waitFor();
-	    if (status != 0) {
-            //throw new Exception("Command \"" + command + "\" exited with code " + status);
-	    }
-	    
-	    reader.close();
+        
+        // Readers for stdout and stderr
+        BufferedReader stdOut = new BufferedReader(new InputStreamReader(process.getInputStream()));
+        BufferedReader stdErr = new BufferedReader(new InputStreamReader(process.getErrorStream()));
+        
+        // Read stdout
+        String line;
+        while ((line = stdOut.readLine()) != null) {
+            output.append(line).append("\n");
+        }
+        
+        // Read stderr (R errors/warnings)
+        while ((line = stdErr.readLine()) != null) {
+            output.append("ERROR: ").append(line).append("\n");
+        }
+        
+        log.info("Going to wait for prediction R script process...");
+        int status = process.waitFor();
+        
+        if (status != 0) {
+            log.warning("R script exited with non-zero status code: " + status);
+            // Optional: uncomment if you want to throw
+            // throw new Exception("Command \"" + String.join(" ", command) + "\" exited with code " + status);
+        }
+        
+        stdOut.close();
+        stdErr.close();
+        
         log.info("reader closed");
-		return output.toString();
-	}
+        
+        return output.toString();
+    }
 	
 	public void setSession(Map<String, Object> session) {
 		this.webSession = session;
