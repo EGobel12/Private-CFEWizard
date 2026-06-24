@@ -1,25 +1,7 @@
-options(repos = c(CRAN = "https://cloud.r-project.org/"))
 
-wants <- c("ROCR", "verification", "dplyr", "readr", "coin", "data.table")
-has   <- wants %in% rownames(installed.packages())
-if (any(!has)) install.packages(wants[!has])
+
 library(dplyr)
-library(readr)
 library(coin)
-library(data.table)
-
-
-# ---------------------------------------------------------------
-# Helper: TRUE only if BOTH ROC classes have at least one finite
-# predictor value. roc.area() -> wilcox.test() throws
-#   "not enough (non-missing) 'x' observations"
-# when pred[obs == 1] (or pred[obs == 0]) has no finite values,
-# which halts the whole script before write.csv runs.
-# ---------------------------------------------------------------
-hasBothClasses <- function(obs, pred) {
-  ok <- is.finite(pred) & !is.na(obs)
-  sum(ok & obs == 1) > 0 && sum(ok & obs == 0) > 0
-}
 
 #----------------------------------------------------------------
 # The mastersheet CSV file should contain Phene and Gene data
@@ -30,7 +12,7 @@ hasBothClasses <- function(obs, pred) {
 # Process command line arguments
 #-------------------------------------------------
 args = commandArgs(trailingOnly=TRUE)
-if (length(args) != 8 && length(args) != 9) {
+if (length(args) != 9) {
   print(paste("Incorrect number of arguments: ", length(args)))
   stop("Incorrect number of arguments to Prediction script")
 }
@@ -41,77 +23,75 @@ scriptDir                   <- args[1]
 testType                    <- args[2]    # "state", "first-year", or "future"
 studyType                   <- args[3]    # "cross-sectional" or "longitudinal"
 phene                       <- args[4]
-pheneHighCutoff             <- args[5]    # Ignored for "FirstYearScore" and "HospFreq"
+pheneHighCutoff             <- args[5]    # Ignored for "FirstYearScore" and "HospFreq" and 
+
+# diagnoses                   <- args[6]    # Comma-separated string of diagnoses
+# genderDiagnoses             <- args[7]    # Comma-separated string of gender diagnoses, for example: "F-BP,F-SZ,M-BP,M-MDD"  
 
 masterSheetCsvFile          <- args[6]
 predictorListCsvFile        <- args[7]
-if (length(args) == 8) {
-  specialPredictorListCsvFile <- ""
-  outputDir                   <- args[8]
-} else {
-  specialPredictorListCsvFile <- args[8]
-  outputDir                   <- args[9]
-}
+specialPredictorListCsvFile <- args[8]
+outputDir                   <- args[9]
 
 cat("\nTest:", testType, studyType, "\n")
 cat("Phene:", phene, "\n")
 cat("Phene High Cutoff:", pheneHighCutoff, "\n\n")
 
-pheneHighCutoff <- as.numeric(pheneHighCutoff)
+pheneHighCutoff <- as.numeric(pheneHighCutoff)     # Make sure that the phene high cutoff is numeric
 
-# -------------------------------------------------------
-# PERF: Use fread instead of read.csv (5-10x faster for
-# large files).
-# -------------------------------------------------------
-library(data.table)
-d <- as.data.frame(fread(masterSheetCsvFile, check.names=FALSE))
+# diagnoses <- unlist(strsplit(diagnoses, ","))
+# genderDiagnoses <- unlist(strsplit(genderDiagnoses, ","))
+
+
+# d <- read.csv("Z:\\Delusions+Hallucinations Folder\\Delusions2021\\Mariah Project Folder\\Mastersheets\\All Future\\Mastersheet for All Future Predictions Delusions (MDH 4-16-2021).csv")
+d <- read.csv(masterSheetCsvFile, check.names=FALSE)
 names(d)[names(d) == "Visit Date"] <- "Visit.Date"
+# d <- read.csv(masterSheetCsvFile)
 
-# KEPT: lapply type conversion retained for safety
-d[] <- lapply(d, function(x) type.convert(as.vector(x)))
-# -------------------------------------------------------
-# PERF: Replace type.convert on entire dataframe with
-# targeted numeric conversion on known numeric columns
-# only. type.convert on all columns is very expensive
-# for large datasets.
-# -------------------------------------------------------
-numericCols <- intersect(c("Test.VisitNumber", "FirstYear.VisitNumber",
-                           "Hospitalization.VisitNumber", "HospFreq", "FirstYearScore",
-                           "HospitalizationCohort", "FirstYearCohort", "TestCohort"), names(d))
-d[numericCols] <- lapply(d[numericCols], function(x) suppressWarnings(as.numeric(as.vector(x))))
+d <- as.data.frame((d))
 
 # Set VisitNumber column on master sheet based on the test type
 if (testType == "state") {
   names(d)[names(d) == "Test.VisitNumber"] <- "VisitNumber"
+  # doesn't need time, but rename this column so there is a "time" column:
+  # names(d)[names(d) == "Time to 1st Hosp"] <- "time"
 } else if (testType == "first-year") {
   names(d)[names(d) == "FirstYear.VisitNumber"] <- "VisitNumber"
+  
+  # Change time column name: "Time to 1st Hosp" => "time"
   names(d)[names(d) == "Time to 1st Hosp"] <- "time"
-} else if (testType == "future") {
+}  else if (testType == "future") {
   names(d)[names(d) == "Hospitalization.VisitNumber"] <- "VisitNumber"
+  
+  # Change time column name: "Time Future" => "time"
   names(d)[names(d) == "Time Future"] <- "time"
 }
+
+d[] <- lapply(d, function(x) type.convert(as.vector(x)))
+
 
 
 ########################################################
 ## Enter the path for your .csv predictor list here.  ##
+## This file should contain genes and phene you want  ##
+## to use along with direction of change and panels   ##
 ########################################################
 
+###predictorFilePath <- "Z:\\Delusions+Hallucinations Folder\\Delusions2021\\Mariah Project Folder\\Mastersheets\\Delusions Predictor List for P1 (MDH 5-31-2021).csv"
 predictorFilePath <- predictorListCsvFile
 
-# -------------------------------------------------------
-# PERF: Use fread instead of read.csv for predictor list
-# -------------------------------------------------------
-predictors <- as.data.frame(fread(predictorFilePath, check.names=FALSE))
+# load list of predictors with the silos you want to test
+predictors <- read.csv(predictorFilePath)
 predictorz <- predictors
 
 if (!is.null(specialPredictorListCsvFile) && specialPredictorListCsvFile != "") {
   predictorFilePath <- specialPredictorListCsvFile
-  predictors <- as.data.frame(fread(specialPredictorListCsvFile, check.names=FALSE))
+  predictors <-read.csv(specialPredictorListCsvFile)
 }
 
 predictorColumnNames <- colnames(predictors)
 diagnoses <- predictorColumnNames[predictorColumnNames %in% c("Predictor", "Direction", "Male", "Female", "All") == FALSE]
-diagnoses <- unlist(diagnoses)
+diagnoses <- unlist(diagnoses)    # convert to vector
 
 genderDiagnoses <- c(paste("F", diagnoses, sep="-"), paste("M", diagnoses, sep="-"))
 genderDiagnoses <- genderDiagnoses[genderDiagnoses %in% c("M-F", "F-M") == FALSE]
@@ -123,12 +103,21 @@ print(diagnoses)
 cat("\nGENDER DIAGNOSES: ")
 print(genderDiagnoses)
 
+
 predictors_increase <- predictorz[predictorz$Direction == "I",]
 predictors_decrease <- predictorz[predictorz$Direction == "D",]
-biomarkersstring    <- as.character(predictorz$Predictor)
+biomarkersstring<- as.character(predictorz$Predictor)
 
 increasedString <- as.character(predictors_increase$Predictor)
 decreasedString <- as.character(predictors_decrease$Predictor)
+
+
+
+#####################################################
+##                                                 ##
+## Insert your genes into the appropriate panels   ##
+##                                                 ##
+#####################################################
 
 increasedPanel <- increasedString
 decreasedPanel <- decreasedString
@@ -138,29 +127,38 @@ decreasedPanel <- decreasedString
 ##           Choose prediction test type              ##
 ########################################################
 
-correctTies <- TRUE
+correctTies <- TRUE      ## Adjust p-values for AUCs for possible ties
 
-FIRSTYEARtest <- F
-FUTUREtest    <- F
+FIRSTYEARtest <- F      ## First year hospitalization with highwater marks
+FUTUREtest    <- F       ## All future hospitalization with highwater marks
 
-stateFirstYearHosp <- FALSE
-stateFutureHosp    <- FALSE
-STATEtest          <- FALSE
+# SETTABLE: -----------------------------------------------------
+stateFirstYearHosp <- FALSE  ## First year hospitalization with NO highwater marks
+stateFutureHosp <- FALSE     ## All future hospitalization with NO highwater marks
+
+STATEtest  <- FALSE    ## For any STATE predictions (no highwater marks) 
 
 if (testType == "state") {
   STATEtest <- TRUE
 } else if (testType == "first-year") {
   stateFirstYearHosp <- TRUE
-} else if (testType == "future") {
+}  else if (testType == "future") {
   stateFutureHosp <- TRUE
 }
 
-DEATHtest <- F
+#--------------------------------------------------------------------------------
 
-maxSlopes <- FALSE
-slopes    <- FALSE
-MAX       <- FALSE
-LEVELS    <- TRUE
+DEATHtest <- F           ## Set to TRUE if you want to use DEATH as an outcome
+
+
+############################   CORNERSTONES   ############################
+
+maxSlopes <- FALSE     ## maxSlopes: Calculate the maximum slope value
+slopes <- FALSE      ## slopes: Take absolute value of highest minus lowest visits
+##         When you ask for slopes or max slopes people 
+##         with fewer than two visits are dropped)
+MAX <- FALSE           ## MAX: Highwater mark
+LEVELS <- TRUE        ## LEVELS: raw value of biomarker; cross-sectional only
 
 if (studyType == "longitudinal") {
   maxSlopes <- TRUE
@@ -168,380 +166,581 @@ if (studyType == "longitudinal") {
   MAX       <- TRUE
 }
 
+#############################################################
+## Insert the PHENE to predict below within quotes.        ##
+## This must correspond to a header in your .csv database  ##
+#############################################################
+
 # Set PHENE
 if (testType == "state") {
-  PHENE  <- phene
+  PHENE <- phene;
   cutoff <- pheneHighCutoff
 } else if (testType == "first-year") {
   PHENE <- "FirstYearScore"
-} else if (testType == "future") {
+}  else if (testType == "future") {
   PHENE <- "HospFreq"
 }
 
+
+#PHENE <- "P1Delusions"
+
+#cutoff <- 2 #greater than or equal to cutoff for PHENE
+
+
+########################################################
+##     Location of folder for output data             ##
+########################################################
+
+# csvOutputFolder <- "Z:\\Delusions+Hallucinations Folder\\Delusions2021\\Mariah Project Folder\\R Outputs\\All Future"
 csvOutputFolder <- outputDir
 
+
+
+# install all the packages you need but don't have
+# wants <- c("coin","survival", "pROC", "xlsx", "verification", "gWidgetstcltk", "gWidgets", "tcltk", "ROCR", "ggplot2", "GGally", "VGAM", "exactRankTests")
+wants <- c("ROCR", "verification")
+has   <- wants %in% rownames(installed.packages())
+if(any(!has)) install.packages(wants[!has])
+library(dplyr)
+library(data.table)
+library(readr)
+
+
+#load packages#
 sapply(wants, require, character.only = TRUE)
-options(guiToolkit="tcltk")
+options(guiToolkit="tcltk") 
 
+
+# load data needed 
+#data <- read.csv(file=d, header = TRUE, na.strings=c("NA", "na","Na" , ""))
 data <- d
-header     <- TRUE
-na.strings <- c("NA", "na", "Na", "")
+header = TRUE 
+na.strings=c("NA", "na","Na" , "")
+# note: you can open up and inspect the data file by uncommenting and running the 
+# following code:
+# file.show(data)
 
-# Remove incomplete cases for PHENE, adjusting VisitNumbers
-incompletes <- data[!complete.cases(data[PHENE]), ][, c("Subject", "VisitNumber")]
 
-if (nrow(incompletes) > 0) {
-  for (subjNum in nrow(incompletes):1) {
-    subj <- incompletes[subjNum, 1]
-    visitNumsGreaterThan <- data[data$Subject == subj & data$VisitNumber > incompletes[[subjNum, "VisitNumber"]], ]$VisitNumber
-    if (any(visitNumsGreaterThan > incompletes[subjNum, 2])) {
-      data[data$Subject == subj & data$VisitNumber > incompletes[[subjNum, "VisitNumber"]], ]$VisitNumber <- (visitNumsGreaterThan - 1)
+#get the subject ID and visitnumber for all incomplete cases
+incompletes <- data[!complete.cases(data[PHENE]),][,c("Subject","VisitNumber")]
+
+if ( nrow(incompletes) > 0 ){
+  for ( subjNum in nrow(incompletes):1 ){
+    
+    subj <- incompletes[subjNum,1]
+    
+    
+    
+    visitNumsGreaterThan <- data[data$Subject == subj & data$VisitNumber > incompletes[[subjNum,"VisitNumber"]], ]$VisitNumber
+    
+#increment down the visit numbers above the one you dropped to maintain the sequence
+    if ( any(  visitNumsGreaterThan > incompletes[subjNum, 2] )  ){ #only do this if there are any visit numbers greater than the one you dropped
+      data[data$Subject == subj & data$VisitNumber > incompletes[[subjNum,"VisitNumber"]], ]$VisitNumber <- (visitNumsGreaterThan - 1)
     }
-    data <- data[complete.cases(data[PHENE]), ]
+#get rid of missing data
+    data <- data[complete.cases(data[PHENE]),]
   }
 }
 
-if ((FIRSTYEARtest | FUTUREtest) & STATEtest) {
-  error("You can't test both hospitalization and STATE at the same time.")
+
+
+
+# throw an error if the user asks for a state and a hospitalization test
+# as they're incompatible
+if ( (FIRSTYEARtest | FUTUREtest) & STATEtest ){
+  error("You can't test both hospitalization and STATE at the same time. Set either FIRSTYEARtest | FUTUREtest or STATEtest to FALSE")
 }
 
-if (FIRSTYEARtest | FUTUREtest | stateFirstYearHosp | stateFutureHosp) {
+
+
+
+if (FIRSTYEARtest | FUTUREtest | stateFirstYearHosp | stateFutureHosp){ 
   
-  if (stateFirstYearHosp) {
+  # if user asks for state first year hosp, use
+  # the variable "FirstYearScore" as the outcome 
+  if (stateFirstYearHosp){
+ 
+    #calculate ROC grouping variable#
     data$ROC <- as.numeric(data["FirstYearScore"] > 0)
+    
     testName <- "firstYearHosp"
   }
   
-  if (stateFutureHosp) {
+  # if the user asks for state future hosp use "HospFreq"
+  # as the outcome variable
+  if (stateFutureHosp){
+    
     data$ROC <- as.numeric(data["HospFreq"] > 0)
     testName <- "futureHosp"
   }
   
+  
+  #Split dataset by cohort according to what test the user specifies##
   if (FIRSTYEARtest | stateFirstYearHosp) {
-    data <- data[data$FirstYearCohort == 1, ]
+    data <- data[data$FirstYearCohort == 1,]
   }
   
-  if (FUTUREtest | stateFutureHosp) {
-    data <- data[data$HospitalizationCohort == 1, ]
+  if (FUTUREtest | stateFutureHosp ) {
+    data <- data[data$HospitalizationCohort == 1,]
   }
+  
+  
 }
 
-if (STATEtest) {
+if ( STATEtest ){
+  # Make sure that columns used for numeric comparisons are numeric
+  # data <- transform(data, PHENE = as.numeric(PHENE), check.names = false)
+  
+  #calculate ROC grouping variable
+  #specify the PHENE variable above
   data$ROC <- as.numeric(data[PHENE] >= cutoff)
-  data      <- data[data$TestCohort == 1, ]
-  testName  <- "STATE"
+  #Split dataset by cohort##
+  data <- data[data$TestCohort == 1,]
+  testName <- "STATE"
+  
 }
 
-if (DEATHtest) {
+if ( DEATHtest ){
+  # Make sure that columns used for numeric comparisons are numeric
+  # data <- transform(data, DeathCohort = as.numeric(DeathCohort), check.names = FALSE)
+  
+  #calculate ROC grouping variable#
   data$ROC <- as.numeric(data$Deathcohort > 0)
-  data      <- data[data$Death == 1, ]
-  testName  <- "Death"
+  #Split dataset by cohort##
+  data <- data[data$Death == 1,]
+  testName <- "Death"
 }
 
+
+#set column names for the output
 tableColNames <- c("Gender",
-                   "Dx",
-                   "Predictor",
-                   "Change",
-                   "Events",
-                   "Non.Events",
-                   "Total.Events",
-                   "AUC",
-                   "AUC.p.value",
-                   "R",
-                   "R.p.value",
-                   "t.test.p.value")
+    "Dx",
+    "Predictor",
+    "Change",
+    "Events",
+    "Non-Events",
+    "Total Events",
+    "AUC",
+    "AUC p-value",
+    "R",
+    "R p-value",
+    "t-test p-value")
 
-if (stateFirstYearHosp | stateFutureHosp | FIRSTYEARtest | FUTUREtest | DEATHtest) {
-  tableColNames <- c(tableColNames,
-                     "Odds.ratio",
-                     "p.value.for.odds.ratio")
+#for HOSP runs we additionally do some cox regressions so we need column names for those too
+if (stateFirstYearHosp | stateFutureHosp | FIRSTYEARtest | FUTUREtest | DEATHtest){  
+  tableColNames <- c(tableColNames, 
+      "Odds ratio",
+      "p-value for odds ratio")
+  
 }
+
+#initialize a table that we'll populate as we calculate values for the above columns
+table <- as.data.frame(setNames(replicate(length(tableColNames),0, simplify = F), tableColNames))
+
 
 fourCornerstonesScript <- paste(scriptDir, "CurrentBatchFunctionFourCornerstones.R", sep="/")
 source(fourCornerstonesScript)
 
 
-# -------------------------------------------------------
-# PERF: Collect all table rows in a list and rbind once
-# at the end. The old code did rbind inside the loop,
-# which copies the entire table on every iteration.
-# -------------------------------------------------------
-tableRows <- list()
+tableRow = NULL;
 
+# for each predictor in your predictorFilePath....
 for (i in 1:(nrow(predictors))) {
   
-  predictor <- as.character(predictors[i, 1])
-  direction <- as.character(predictors[i, 2])
+  #get the name of the first predictor as a string
+  predictor <- as.character(predictors[i,1])
+  #get the direction of the hypothesis ("I", "D", or "Panel")
+  direction <- as.character(predictors[i,2]) 
   
-  any.requested <- rowSums(predictors[, !(names(predictors) %in% c("Predictor", "Direction"))])[[i]]
   
+  ##Calculate PREDICTOR variable with user inputs
+  
+ 
+  # for each marker, check if the user has requested any analyses
+  any.requested <- rowSums(predictors[,! (names(predictors) %in% c("Predictor","Direction"))])[[i]]
+  #if not, skip to the next one
   if (any.requested > 0) {
     
+    # by now, all the variables needed for the calculatePREDICTOR() function have been set. no need to adjust anything
+    # note: we add 1 to markers with any zero values... this is to avoid dividing by zero
     output <- calculatePREDICTOR(data, predictor, genderDiagnoses, direction, increasedPanel, decreasedPanel, LEVELS, slopes, MAX, maxSlopes)
     
-    data.out               <- output[[1]]
     
-    pv <- data.out$PREDICTOR                          # <-- insert here
-    cat(sprintf("PRED\t%s\tn=%d\tNA=%d\tNaN=%d\tInf=%d\tfinite=%d\n",
-                predictor, length(pv),
-                sum(is.na(pv) & !is.nan(pv)), sum(is.nan(pv)),
-                sum(is.infinite(pv)), sum(is.finite(pv))))
-    
+    #get processed data
+    data.out <- output[[1]]
+    #if the user inputs no increased predictor and just one decreased predictor
+    #this will automatically be set to TRUE, otherwise FALSE
     singleNegativePredictor <- output[[2]]
-    increasedPredictors    <- output[[3]]
-    decreasedPredictors    <- output[[4]]
+    #get list of what increased predictors are in the PREDICTOR variable
+    #and what decreased predictors are in the predictor variable, just for reference
+    increasedPredictors <- output[[3]]
+    decreasedPredictors <- output[[4]]
     
+    
+    
+    #Split dataset by diagnosis and gender as requested #
     genderList <- NULL
-    if (predictors[i, "Female"]) genderList <- "F"
-    if (predictors[i, "Male"])   genderList <- c(genderList, "M")
-    
-    dxList <- NULL
-    for (dx in diagnoses) {
-      if (predictors[i, dx]) {
-        dxList <- c(dxList, dx)
-      }
+    if (predictors[i,"Female"]){
+      genderList <- "F"
+    }
+    if (predictors[i,"Male"]){
+      genderList <- c(genderList,"M")
     }
     
+    dxList <- NULL 
+
+    for (dx in diagnoses) {
+        if (predictors[i, dx]) {
+            dxList <- c(dxList, dx)
+        }
+    }
+
+# OLD CODE:
+#    if (predictors[i,"BP"]){
+#      dxList <- "BP"
+#    }
+#    if (predictors[i,"MDD"]){
+#      dxList <- c(dxList,"MDD") 
+#    }
+#    if (predictors[i,"SZ"]){
+#      dxList <- c(dxList,"SZ")
+#    }
+#    if (predictors[i,"SZA"]){
+#      dxList <- c(dxList,"SZA")
+#    }
+#    if (predictors[i,"PTSD"]){
+#      dxList <- c(dxList,"PTSD")
+#    }
+#    if (predictors[i,"MOOD"]){
+#      dxList <- c(dxList,"MOOD")
+#    }
+#    if (predictors[i,"PSYCH"]){
+#      dxList <- c(dxList,"PSYCH")
+#    }
+#    if (predictors[i,"PSYCHOSIS"]){
+#      dxList <- c(dxList,"PSYCHOSIS")
+#    }
+#    if (predictors[i,"GENDER"]){
+#      dxList <- c(dxList,"GENDER")
+#    }
+    #if (predictors[i,"CONTROL"]){
+    #dxList <- c(dxList,"CONTROL")
+    #}
+    #if (predictors[i,"AX"]){
+    # dxList <- c(dxList,"AX")
+    #}
+
     all <- FALSE
-    if (predictors[i, "All"]) all <- TRUE
+    if (predictors[i,"All"]){
+      all <- TRUE
+    }
     
-    # -------------------------------------------------------
-    # PERF: Pre-split data.out by gender once, outside the
-    # dx loop, instead of re-subsetting on every dx iteration.
-    # -------------------------------------------------------
-    data.by.gender <- split(data.out, data.out$Gender)
+    ####################################################################################################
     
-    for (sex in genderList) {
+    ######################## (all the stats) #################################################
+
+    
+    # for each gender requested
+    for ( sex in genderList ){ 
       
-      data.subset.Gender <- data.by.gender[[sex]]
-      if (is.null(data.subset.Gender)) next
+      #subset to that gender
+      data.subset.Gender <- data.out[data.out$Gender == sex,]
       
+      #subset that gender further by requested diagnosis
       for (dx in dxList) {
         
+        
         if (dx == "PSYCHOSIS") {
-          data.subset.Gender.Dx <- subset(data.subset.Gender, DxCode %in% c("SZ", "SZA"))
-        } else if (dx == "GENDER") {
+          data.subset.Gender.Dx <- subset(data.subset.Gender, DxCode %in% c("SZ","SZA"))
+        } 
+
+        if (dx == "GENDER") {
+          # OLD CODE: data.subset.Gender.Dx <- subset(data.subset.Gender, DxCode %in% c("SZ","SZA","BP","MDD","PTSD","MOOD","PSYCH","OCD","AX"))
           data.subset.Gender.Dx <- subset(data.subset.Gender, DxCode %in% diagnoses)
-        } else if (sex == "M" && dx == "M") {
+        } 
+
+        if (sex == "M" && dx == "M") {
           data.subset.Gender.Dx <- subset(data.subset.Gender, dx == "M-M")
-        } else if (sex == "F" && dx == "F") {
+        } 
+        else if (sex == "F" && dx == "F") {
           data.subset.Gender.Dx <- subset(data.subset.Gender, dx == "F-F")
-        } else if (!(dx %in% c("PSYCHOSIS", "GENDER", "PLACEHOLDERDX", "M", "F"))) {
-          data.subset.Gender.Dx <- data.subset.Gender[data.subset.Gender$DxCode == dx, ]
+        }
+
+        if (!(dx %in% c("PSYCHOSIS", "GENDER", "PLACEHOLDERDX", "M", "F") ) ) {
+          data.subset.Gender.Dx <- data.subset.Gender[data.subset.Gender$DxCode == dx,]
         }
         
-        # Highwater marks for hospitalization/death tests
-        if (FIRSTYEARtest | FUTUREtest | DEATHtest) {
-          # -------------------------------------------------------
-          # PERF: Replace double aggregate+merge with a single
-          # dplyr group_by pipe. Same logic, far fewer copies.
-          # -------------------------------------------------------
-          data.subset.Gender.Dx <- data.subset.Gender.Dx %>%
-            group_by(Subject) %>%
-            filter(PREDICTOR == max(PREDICTOR)) %>%
-            filter(VisitNumber == min(VisitNumber)) %>%
-            ungroup()
+        # as demonstrated above, you can specify subsets that don't exist in the
+        # DxCode for the data set, as with "PSYCHOSIS" above. if you like, you can do this yourself.
+        
+        
+        #if the user wants one of the following tests, take highwater marks
+        if (FIRSTYEARtest | FUTUREtest | DEATHtest){
+          #select cases with the max PREDICTOR value for each client and restrict 
+          #dataset to that. Break ties by visit number (earlier visits win)#
+          ag <- aggregate(PREDICTOR~Subject, data=data.subset.Gender.Dx, max)
+          data.subset.Gender.Dx <- merge(data.subset.Gender.Dx, ag[,c("Subject", "PREDICTOR")], by.x=c("Subject", "PREDICTOR"), by.y=c("Subject", "PREDICTOR"))
+          ag2 <- aggregate(VisitNumber~Subject, data=data.subset.Gender.Dx, min)
+          data.subset.Gender.Dx <- merge(data.subset.Gender.Dx, ag2[,c("Subject", "VisitNumber")], by.x=c("Subject", "VisitNumber"), by.y=c("Subject", "VisitNumber")) 
+          rm(ag)
+          rm(ag2)
         }
         
-        # Skip invalid gender/dx combos
-        if ((sex == "M" && dx == "F") ||
-            (sex == "F" && dx == "M") ||
-            (sex == "M" && dx == "GENDER") ||
-            (sex == "F" && dx == "GENDER")) {
+        
+        #populate table row for with descriptive information
+        if (sex == "M" && dx == "F") {
           next
         }
+        else if (sex == "F" && dx == "M") {
+          next
+        }
+        else if (sex == "M" && dx == "GENDER") {
+          next
+        }
+        else if (sex == "F" && dx == "GENDER") {
+          next
+        }
+        else {
+          tableRow <- c(sex,dx,predictor,  direction)
+        }
         
-        tableRow <- c(sex, dx, predictor, direction)
         
-        # was:
-        # if (sum(data.subset.Gender.Dx$ROC) > 0 & 0 %in% data.subset.Gender.Dx$ROC & length(data.subset.Gender.Dx$ROC) > 2) {
         
-        if (hasBothClasses(data.subset.Gender.Dx$ROC, data.subset.Gender.Dx$PREDICTOR) & length(data.subset.Gender.Dx$ROC) > 2) {
+        #calculate AUC, but only if there's more than one event in the silo
+        if ( sum(data.subset.Gender.Dx$ROC) > 0 & 0 %in% data.subset.Gender.Dx$ROC & length(data.subset.Gender.Dx$ROC) > 2){
           
-          rocFit <- roc.area(data.subset.Gender.Dx$ROC, data.subset.Gender.Dx$PREDICTOR)
+          #fit ROC and save to rocFit variable
+          rocFit <- roc.area(data.subset.Gender.Dx$ROC,data.subset.Gender.Dx$PREDICTOR)
           
-          if (correctTies == FALSE) {
+          
+          #if the user wants to correct ties then we use the wilcoxon test for 
+          # the p.value of our AUC
+          if (correctTies == FALSE){
             p.value <- rocFit$p.value
-          } else {
-            p.value <- pvalue(wilcox_test(formula = PREDICTOR ~ as.factor(ROC), data = data.subset.Gender.Dx, alternative = "less"))
+          }
+          if (correctTies == TRUE){
+            p.value <- pvalue(wilcox_test(formula = PREDICTOR ~ as.factor(ROC), data=data.subset.Gender.Dx, alternative="less" ))
           }
           
-          tableRow <- c(tableRow,
-                        rocFit$n.events,
-                        rocFit$n.noevents,
-                        rocFit$n.total,
-                        rocFit$A,
-                        p.value)
+          #continue to populate the table row with data from the AUC
+          tableRow <- c(tableRow, 
+              rocFit$n.events, # num. of events observed
+              rocFit$n.noevents, # num. of non-events
+              rocFit$n.total, # total num. of events and non-events
+              rocFit$A, # AUC value
+              p.value) # p value
           
-          if (DEATHtest) {
-            corData <- subset(data.subset.Gender.Dx, ROC == "1")
-          } else {
+          
+          # for suicide completer tests, only include completers in the correlation tests
+          if (DEATHtest){
+            corData <- subset(data.subset.Gender.Dx,ROC=="1")
+          }else{
             corData <- data.subset.Gender.Dx
           }
           
-          if (singleNegativePredictor) {
-            corFit <- cor.test(~ corData[, PHENE] + corData$PREDICTOR, alternative = "greater")
+          # if there's a single negative predictor, flip the sign of the R in the pearson correlation
+          if ( singleNegativePredictor) {
+            corFit <- cor.test( ~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
             corFit$estimate <- -corFit$estimate
           } else {
-            corFit <- cor.test(~ corData[, PHENE] + corData$PREDICTOR, alternative = "greater")
+            corFit <- cor.test(~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
           }
           tableRow <- c(tableRow, corFit$estimate, corFit$p.value)
+        } else{
           
-        } else {
-          tableRow <- c(tableRow, "NA", "NA", "NA", "NA", "NA", "NA", "NA")
+          #if you couldn't calculate all these values, fill the table with "NA" values instead of crashing
+
+          #if ((dx == 'F' && sex == 'M') || (dx == 'M' && sex == 'F')) {
+            # Do not add row
+          #} else {
+            tableRow <- c(tableRow, "NA", "NA", "NA", "NA", "NA", "NA", "NA")
+          #}
         }
         
-        if (hasBothClasses(data.subset.Gender.Dx$ROC, data.subset.Gender.Dx$PREDICTOR) &
-            sum(is.finite(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 1])) >= 2 &
-            sum(is.finite(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 0])) >= 2) {
-          
-          lengthX <- sum(is.finite(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 1]))
-          lengthY <- sum(is.finite(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 0]))
+        
+        
+        if ( sum(data.subset.Gender.Dx$ROC) > 1 & 0 %in% data.subset.Gender.Dx$ROC){
+                  
+          lengthX = length(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 1])
+          lengthY = length(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 0])
           
           if (lengthY < lengthX) {
+            # If there aren't enough y values
             tableRow <- c(tableRow, "NA")
-          } else {
+          } else {      
+            #All t-test between presence of SI and no SI
             tFit <- t.test(data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 1],
-                           data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 0],
-                           alternative = "greater")
+                data.subset.Gender.Dx$PREDICTOR[data.subset.Gender.Dx$ROC == 0],       
+                alternative = "greater" )
+          
             tableRow <- c(tableRow, tFit$p.value)
           }
-        } else {
+        } else{
           tableRow <- c(tableRow, "NA")
+          
         }
+        
+        
         
         if (stateFirstYearHosp | stateFutureHosp | FIRSTYEARtest | FUTUREtest | DEATHtest) {
           
-          if (!(sum(data.subset.Gender.Dx$ROC) > 1) | !(0 %in% data.subset.Gender.Dx$ROC)) {
-            oddsRatio  <- "NA"
+          if( !(sum(data.subset.Gender.Dx$ROC)) > 1 |  !(0 %in% data.subset.Gender.Dx$ROC) ){
+            oddsRatio <- "NA"
             oddsPvalue <- "NA"
-          } else {
+          }else{
             coxFit <- coxph(formula = Surv(data.subset.Gender.Dx$time, data.subset.Gender.Dx$ROC) ~ data.subset.Gender.Dx$PREDICTOR)
-            if (!(summary(coxFit)$coefficients[[4]] == "NaN")) {
-              oddsRatio  <- summary(coxFit)$coefficients[[2]]
+            
+            if (!(summary(coxFit)$coefficients[[4]] == "NaN")){
+              
+              oddsRatio <- summary(coxFit)$coefficients[[2]]
               oddsPvalue <- summary(coxFit)$coefficients[[5]]
               rm(coxFit)
-            } else {
+            }else{
               oddsRatio  <- "Did not converge"
               oddsPvalue <- "Did not converge"
             }
           }
           
+          
+          
           tableRow <- c(tableRow, oddsRatio, oddsPvalue)
         }
+        table <- rbind(table, tableRow)
         
-        # PERF: Append to list instead of rbind-ing into the table
-        tableRows[[length(tableRows) + 1]] <- tableRow
+        
+        
       }
       cat(".")
+      
     }
     
-    if (all == TRUE) {
+    if (all == TRUE){
       dataAll <- data.out
       
-      if (FIRSTYEARtest | FUTUREtest | DEATHtest) {
-        # PERF: dplyr slice instead of double aggregate+merge
-        dataAll <- data %>%
-          group_by(Subject) %>%
-          filter(PREDICTOR == max(PREDICTOR)) %>%
-          filter(VisitNumber == min(VisitNumber)) %>%
-          ungroup()
+      if (FIRSTYEARtest | FUTUREtest | DEATHtest){
+        highestZscore <- aggregate(PREDICTOR~Subject, data=data, max)
+        dataAll <- merge(data, highestZscore[ ,c("Subject", "PREDICTOR")], by.x=c("Subject", "PREDICTOR"), by.y=c("Subject", "PREDICTOR"))
+        highwaterVisit <- aggregate(VisitNumber~Subject, data=dataAll, min)
+        dataAll <- merge(data, highwaterVisit[,c("Subject", "VisitNumber")], by.x=c("Subject", "VisitNumber"), by.y=c("Subject", "VisitNumber")) 
+        rm(highestZscore)
+        rm(highwaterVisit)
       }
       
-      tableRow <- c("All", "All", predictor, direction)
       
-      if (!hasBothClasses(dataAll$ROC, dataAll$PREDICTOR)) {
-        # Degenerate aggregate: no finite predictor in one ROC class.
-        # Fill the remaining columns with NA instead of crashing.
-        naCount <- if (stateFirstYearHosp | stateFutureHosp | FIRSTYEARtest | FUTUREtest) 10 else 8
-        tableRow <- c(tableRow, rep("NA", naCount))
+      tableRow <- c("All","All", predictor, direction)
+      rocFit <- roc.area(dataAll$ROC,dataAll$PREDICTOR)
+      
+      if (correctTies == FALSE){
+        p.value <- rocFit$p.value
+      }
+      if (correctTies == TRUE){
+        
+        p.value <- pvalue(wilcox_test(formula = PREDICTOR ~ as.factor(ROC), data=dataAll, alternative="less" ))
+        
+      }
+      
+      tableRow <- c(tableRow, rocFit$n.events, rocFit$n.noevents, rocFit$n.total, rocFit$A, p.value)
+      
+      if (DEATHtest){
+        corData <- subset(data,ROC=="1")
+      }else{
+        corData <- dataAll
+      }
+      
+      #Whole dataset ("all") correlation
+      if ( singleNegativePredictor) {
+        corFit <- cor.test( ~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
+        corFit$estimate <- -corFit$estimate
       } else {
-        rocFit   <- roc.area(dataAll$ROC, dataAll$PREDICTOR)
+        corFit <- cor.test(~ corData[,PHENE] + corData$PREDICTOR, alternative = "greater")
+      }
+      tableRow <- c(tableRow, corFit$estimate, corFit$p.value)
+      
+      if( sum(dataAll$ROC) > 1 ){
         
-        if (correctTies == FALSE) {
-          p.value <- rocFit$p.value
-        } else {
-          p.value <- pvalue(wilcox_test(formula = PREDICTOR ~ as.factor(ROC), data = dataAll, alternative = "less"))
-        }
+        #All t-test between presence of SI and no SI
+        tFit <- t.test(dataAll$PREDICTOR[dataAll$ROC == 1],
+            dataAll$PREDICTOR[dataAll$ROC ==0],       
+            alternative = "greater" )
         
-        tableRow <- c(tableRow, rocFit$n.events, rocFit$n.noevents, rocFit$n.total, rocFit$A, p.value)
+        tableRow <- c(tableRow, tFit$p.value)
+      }else{tableRow <= c(tableRow, "NA")}
+      
+      
+      
+      if ( stateFirstYearHosp | stateFutureHosp | FIRSTYEARtest | FUTUREtest ) {
         
-        if (DEATHtest) {
-          corData <- subset(data, ROC == "1")
-        } else {
-          corData <- dataAll
-        }
         
-        if (singleNegativePredictor) {
-          corFit <- cor.test(~ corData[, PHENE] + corData$PREDICTOR, alternative = "greater")
-          corFit$estimate <- -corFit$estimate
-        } else {
-          corFit <- cor.test(~ corData[, PHENE] + corData$PREDICTOR, alternative = "greater")
-        }
-        tableRow <- c(tableRow, corFit$estimate, corFit$p.value)
-        
-        if (sum(is.finite(dataAll$PREDICTOR[dataAll$ROC == 1])) >= 2 &
-            sum(is.finite(dataAll$PREDICTOR[dataAll$ROC == 0])) >= 2) {
-          tFit <- t.test(dataAll$PREDICTOR[dataAll$ROC == 1],
-                         dataAll$PREDICTOR[dataAll$ROC == 0],
-                         alternative = "greater")
-          tableRow <- c(tableRow, tFit$p.value)
-        } else {
-          tableRow <- c(tableRow, "NA")
-        }
-        
-        if (stateFirstYearHosp | stateFutureHosp | FIRSTYEARtest | FUTUREtest) {
+        if( !(sum(dataAll$ROC) > 1) ){
+          oddsRatio <- "NA"
+          oddsPvalue <- "NA"
+        }else{
+          coxFit <- coxph(formula = Surv(dataAll$time, dataAll$ROC) ~ dataAll$PREDICTOR)
           
-          if (!(sum(dataAll$ROC) > 1)) {
-            oddsRatio  <- "NA"
-            oddsPvalue <- "NA"
-          } else {
-            coxFit <- coxph(formula = Surv(dataAll$time, dataAll$ROC) ~ dataAll$PREDICTOR)
-            if (!(summary(coxFit)$coefficients[[4]] == "NaN")) {
-              oddsRatio  <- summary(coxFit)$coefficients[[2]]
-              oddsPvalue <- summary(coxFit)$coefficients[[5]]
-            } else {
-              oddsRatio  <- "Did not converge"
-              oddsPvalue <- "Did not converge"
-            }
-            rm(coxFit)
+          if (!(summary(coxFit)$coefficients[[4]] == "NaN")){
+            
+            oddsRatio <- summary(coxFit)$coefficients[[2]]
+            oddsPvalue <- summary(coxFit)$coefficients[[5]]
+          }else{
+            oddsRatio <- "Did not converge"
+            oddsPvalue <- "Did not converge"
+            
           }
-          
-          tableRow <- c(tableRow, oddsRatio, oddsPvalue)
         }
-      }  # end else: both ROC classes have finite predictors
-      # PERF: Append to list instead of rbind-ing
-      tableRows[[length(tableRows) + 1]] <- tableRow
+        
+        tableRow <- c(tableRow, oddsRatio, oddsPvalue)
+        rm(coxFit)
+        
+      }
+      table <- rbind(table, tableRow)
       
       rm(dataAll)
+      
     }
     
     cat(".")
   }
+  
 }
 
-# -------------------------------------------------------
-# PERF: Single rbind call over the collected list of rows,
-# instead of the old incremental rbind inside the loop.
-# -------------------------------------------------------
-table <- as.data.frame(do.call(rbind, tableRows), stringsAsFactors = FALSE)
-colnames(table) <- tableColNames
+
+
+
+
+table <- table[-1,] #remove first placeholder row
 
 #------------------------------------
 # Create the output file path
-if (correctTies) {
-  csvOutput <- paste0("predictions-output-CORRECT-TIES ", testName, Sys.Date())
-} else {
-  csvOutput <- paste0("predictions-output", testName, Sys.Date())
+#------------------------------------
+if (correctTies ) {
+  csvOutput <- paste0(csvOutputFolder, "/predictions-output-CORRECT-TIES ", testName, Sys.Date())
+}else {
+  csvOutput <- paste0(csvOutputFolder, "/predictions-output", testName, Sys.Date())
 }
-if (LEVELS)    csvOutput <- paste0(csvOutput, "-levels")
-if (slopes)    csvOutput <- paste0(csvOutput, "-slopes")
-if (MAX)       csvOutput <- paste0(csvOutput, "-MAX")
-if (maxSlopes) csvOutput <- paste0(csvOutput, "-maxSlopes")
+
+if (LEVELS){ 
+  csvOutput <- paste0(csvOutput, "-levels")
+}
+
+if (slopes) {
+  csvOutput <- paste0(csvOutput, "-slopes")
+}
+
+if (MAX) {
+  csvOutput <- paste0(csvOutput, "-MAX")
+}
+
+if (maxSlopes) {
+  csvOutput <- paste0(csvOutput, "-maxSlopes")
+}
+
 csvOutput <- paste0(csvOutput, ".csv")
 
-csvOutput <- file.path(csvOutputFolder, csvOutput)
-csvOutput <- normalizePath(csvOutput, winslash = "\\")
-
-write.csv(table, file = csvOutput)
+#--------------------------------------------------------------------------------------------
+# Write the table to the output file and print a statement with a label and the file name
+# so that the calling code can find the file
+#--------------------------------------------------------------------------------------------
+write.csv(table, file=csvOutput)
 cat("\nPrediction output file created: ", csvOutput, "\n")
+
+
