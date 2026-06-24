@@ -1,0 +1,118 @@
+#Variables:
+$DEV = "C:\Users\PBC-Niculescu-Lab\DevTools"
+$env:JAVA_HOME = "$DEV\Java\jdk1.8.0_472"
+$env:CATALINA_HOME = "$DEV\tomcat9"
+
+$SOURCE = "R:\Niculescu\CFE Wizard github\CFEWizard\Final merge\CFEWizard"
+
+Write-Host "`n=== Starting Tomcat ===" -ForegroundColor Cyan
+cd "$DEV\tomcat9\bin"
+
+#Rebuild WAR:
+cd "$SOURCE"
+
+Write-Host "`n=== Building CFE WAR ===" -ForegroundColor Cyan
+mvn clean package
+
+if (Test-Path "target\CFE.war") {
+    $warSize = [math]::Round((Get-Item "target\CFE.war").Length / 1MB, 2)
+    Write-Host "`nstop sql✓ Build successful!" -ForegroundColor Green
+    Write-Host "WAR size: $warSize MB" -ForegroundColor Yellow
+    Write-Host "Created: $((Get-Item 'target\CFE.war').LastWriteTime)" -ForegroundColor Gray
+} else {
+    Write-Host "`n✗ Build FAILED!" -ForegroundColor Red
+    Write-Host "Check errors above" -ForegroundColor Yellow
+    exit
+}
+
+#Deploy War:
+Write-Host "`n=== Stop Tomcat Now (Ctrl+C in Tomcat window) ===" -ForegroundColor Yellow
+Write-Host "Press Enter when Tomcat is stopped..." -ForegroundColor Cyan
+Read-Host
+
+$DEV = "C:\Users\PBC-Niculescu-Lab\DevTools"
+
+Write-Host "`n=== Deploying New WAR ===" -ForegroundColor Cyan
+
+# Remove old
+if (Test-Path "$DEV\tomcat9\webapps\CFE") {
+    Remove-Item "$DEV\tomcat9\webapps\CFE" -Recurse -Force
+    Write-Host "✓ Removed old CFE directory" -ForegroundColor Green
+}
+
+if (Test-Path "$DEV\tomcat9\webapps\CFE.war") {
+    Remove-Item "$DEV\tomcat9\webapps\CFE.war" -Force
+    Write-Host "✓ Removed old CFE.war" -ForegroundColor Green
+}
+
+# Copy new
+Copy-Item "$SOURCE\target\CFE.war" "$DEV\tomcat9\webapps\CFE.war"
+Write-Host "✓ Copied new CFE.war" -ForegroundColor Green
+
+Write-Host "`n=== Deployment Complete ===" -ForegroundColor Cyan
+
+
+# Stop & Start SQL
+
+Write-Host "=== Stopping MySQL ===" -ForegroundColor Cyan
+
+# Find MySQL process
+$mysqlProcess = Get-Process -Name "mysqld" -ErrorAction SilentlyContinue
+
+if ($mysqlProcess) {
+    Write-Host "Found MySQL process (PID: $($mysqlProcess.Id))" -ForegroundColor Yellow
+
+    # Stop gracefully using mysqladmin
+    $DEV = "C:\Users\PBC-Niculescu-Lab\DevTools"
+    & "$DEV\mysql\bin\mysqladmin.exe" -u root shutdown
+
+    Start-Sleep -Seconds 5
+
+    # Verify it stopped
+    $stillRunning = Get-Process -Name "mysqld" -ErrorAction SilentlyContinue
+    if ($stillRunning) {
+        Write-Host "✗ MySQL didn't stop gracefully, forcing..." -ForegroundColor Red
+        Stop-Process -Name "mysqld" -Force
+    } else {
+        Write-Host "✓ MySQL stopped cleanly" -ForegroundColor Green
+    }
+} else {
+    Write-Host "✓ MySQL already stopped" -ForegroundColor Green
+}
+
+# Start SQL:
+$DEV = "C:\Users\PBC-Niculescu-Lab\DevTools"
+
+Write-Host "`n=== Starting MySQL ===" -ForegroundColor Cyan
+cd "$DEV\mysql\bin"
+
+Start-Process -FilePath ".\mysqld.exe" -ArgumentList "--defaults-file=..\my.ini" -WindowStyle Minimized
+
+Write-Host "Waiting for MySQL to start..." -ForegroundColor Yellow
+Start-Sleep -Seconds 10
+
+# Verify it's running
+$mysqlProcess = Get-Process -Name "mysqld" -ErrorAction SilentlyContinue
+if ($mysqlProcess) {
+    Write-Host "✓ MySQL started (PID: $($mysqlProcess.Id))" -ForegroundColor Green
+} else {
+    Write-Host "✗ MySQL failed to start!" -ForegroundColor Red
+    Write-Host "Check: $DEV\mysql\data\*.err" -ForegroundColor Yellow
+}
+
+# Test connection
+$connection = Test-NetConnection -ComputerName localhost -Port 3306 -WarningAction SilentlyContinue
+if ($connection.TcpTestSucceeded) {
+    Write-Host "✓ MySQL listening on port 3306" -ForegroundColor Green
+} else {
+    Write-Host "✗ MySQL not responding on port 3306" -ForegroundColor Red
+}
+
+#Start tomcat:
+$DEV = "C:\Users\PBC-Niculescu-Lab\DevTools"
+$env:JAVA_HOME = "$DEV\Java\jdk1.8.0_472"
+$env:CATALINA_HOME = "$DEV\tomcat9"
+
+Write-Host "`n=== Starting Tomcat ===" -ForegroundColor Cyan
+cd "$DEV\tomcat9\bin"
+.\catalina.bat run
