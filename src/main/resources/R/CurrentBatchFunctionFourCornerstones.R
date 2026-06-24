@@ -1,3 +1,4 @@
+options(repos = c(CRAN = "https://cloud.r-project.org/"))
 
 ## This function calculates the PREDICTOR variable, including z-scoring all (and only) 
 #the needed columns
@@ -493,7 +494,7 @@ calculatePREDICTOR <- function(data, predictor, genderDiagnoses, direction, incr
       
     }
     
-    ## per cornerstone
+ ## per cornerstone: EDITED 8/29/2025 JB -> Doubled weight of longitudinal predictions (current levels/slope)
     for ( predict.var in c(increased[!increased %in% "increasedPanel"], decreased[!decreased %in% "decreasedPanel"], panel.vars ) ) {
       
     #CALCULATE CORNERSTONE VARS
@@ -502,28 +503,34 @@ calculatePREDICTOR <- function(data, predictor, genderDiagnoses, direction, incr
       data[,colNameCORNERSTONE] <- 0  
     }
     
+    weight_sum <- 0
+    
     if ( LEVELS ){
       LEVELS.Z <- paste(predict.var, "z", sep="") #levels z-scored
-    data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + data[LEVELS.Z] 
+      data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + 2 * data[LEVELS.Z]  # double weight
+      weight_sum <- weight_sum + 2
     }
     
     if ( slopes ){
         FC.Z <- paste(predict.var, "_FCz", sep="") #fold changes z-scored
-        data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + data[FC.Z] 
+        data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + 2 * data[FC.Z]  # double weight
+        weight_sum <- weight_sum + 2
     }
     
     if ( MAX ){
       MAX.Z <- paste(predict.var, "_MAXz", sep="") #max change z-scored
-      data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + data[MAX.Z] 
+      data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + data[MAX.Z]
+      weight_sum <- weight_sum + 1
     }
     
     if ( maxSlopes ){
       maxSlopes.Z <- paste(predict.var, "_MAXFCz", sep="") #max change z-scored
-      data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + data[maxSlopes.Z] 
+      data[colNameCORNERSTONE] <- data[colNameCORNERSTONE] + data[maxSlopes.Z]
+      weight_sum <- weight_sum + 1
     }
       
-      #take the average
-      data[colNameCORNERSTONE] <- data[colNameCORNERSTONE]/ (LEVELS + MAX + slopes + maxSlopes) 
+      #take the weighted average
+      data[colNameCORNERSTONE] <- data[colNameCORNERSTONE]/ weight_sum
     
     }
     ####### END CORNERSTONE CALC

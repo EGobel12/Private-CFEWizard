@@ -1,6 +1,9 @@
 
 startTime <- Sys.time()
 
+
+# Set CRAN mirror
+options(repos = c(CRAN = "https://cloud.r-project.org/"))
 # Packages
 # -----------------
 # RJDBC - for accessing MS Access
@@ -8,7 +11,7 @@ startTime <- Sys.time()
 # dplyr - tool for working with data frame like objects
 # gtools - various general R programming tools
 
-#wants <- c("RJDBC", "plyr", "gtools", "dplyr")
+wants <- c("RJDBC", "plyr", "gtools", "dplyr")
 wants <- c("plyr", "gtools", "dplyr")
 
 has   <- wants %in% rownames(installed.packages())

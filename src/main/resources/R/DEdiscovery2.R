@@ -2,6 +2,9 @@
 
 startTime <- Sys.time()
 
+
+# Set CRAN mirror
+options(repos = c(CRAN = "https://cloud.r-project.org/"))
 # Packages
 # -----------------
 # plyr - "Tools for Splitting, Applying and Combining Data"

@@ -1,3 +1,4 @@
+options(repos = c(CRAN = "https://cloud.r-project.org/"))
 #===================================================================================
 # Validation scoring script
 #===================================================================================
@@ -114,21 +115,30 @@ incompletes <- data[!complete.cases(data[PHENE]),][,c("Subject","VisitNumber")]
 
 if ( nrow(incompletes) > 0 ) {
   for ( subjNum in nrow(incompletes):1 ) {
-
+    
     subj <- incompletes[subjNum,1]
-
+    
     visitNumsGreaterThan <- data[data$Subject == subj & data$VisitNumber > incompletes[[subjNum,"VisitNumber"]], ]$VisitNumber
-
+    
     #increment down the visit numbers above the one you dropped to maintain the sequence
     if ( any(  visitNumsGreaterThan > incompletes[subjNum, 2] ) ) { #only do this if there are any visit numbers greater than the one you dropped
-        data[data$Subject == subj & data$VisitNumber > incompletes[[subjNum,"VisitNumber"]], ]$VisitNumber <- (visitNumsGreaterThan - 1)
+      data[data$Subject == subj & data$VisitNumber > incompletes[[subjNum,"VisitNumber"]], ]$VisitNumber <- (visitNumsGreaterThan - 1)
     }
     #get rid of missing data
     data <- data[complete.cases(data[PHENE]),]
   }
 }
 
-  
+# --- Merged INBRAIN + SI (HAMD SI) only: derive ValCategory from the SI score.
+# Other phenotypes keep their curated ValCategory; this fires only for HAMD SI.
+#if (grepl("HAMD SI", PHENE, fixed = TRUE)) {
+#  data$ValCategory <- as.character(cut(
+#    data[[PHENE]],
+#    breaks = c(-Inf, 2, 5, Inf),   # <2 -> Low, ==2 -> High, >=5 -> Clinical
+#    labels = c("Low", "High", "Clinical"),
+#    right  = FALSE))
+#}
+
 # load list of predictors with the silos you want to test
 predictors <- read.csv(predictorFilePath) 
 
@@ -161,13 +171,13 @@ if ( (FIRSTYEARtest | FUTUREtest) & STATEtest ){
 
 
 if (FIRSTYEARtest | FUTUREtest | stateFirstYearHosp | stateFutureHosp){
-
+  
   # if user asks for state first year hosp, use
   # the variable "FirstYearScore" as the outcome 
   if (stateFirstYearHosp) {
     #calculate ROC grouping variable#
     data$ROC <- as.numeric(data["FirstYearScore"] > 0)
-  
+    
     testName <- "firstYearHosp"
   }
   
@@ -187,7 +197,7 @@ if (FIRSTYEARtest | FUTUREtest | stateFirstYearHosp | stateFutureHosp){
   if (FUTUREtest | stateFutureHosp ) {
     data <- data[data$HospitalizationCohort == 1,]
   }
-
+  
   
 }
 
@@ -238,6 +248,8 @@ table <- as.data.frame(setNames(replicate(length(tableColNames),0, simplify = F)
 
 
 # for each predictor in your predictorFilePath....
+failedPredictors <- character(0)   # markers skipped due to runtime errors
+notEvaluablePredictors <- character(0)   # markers lacking >=1 severity tier (Low/High/Clinical)
 for (i in 1:(nrow(predictors))) {
   
   #get the name of the first predictor as a string
@@ -245,124 +257,137 @@ for (i in 1:(nrow(predictors))) {
   #get the direction of the hypothesis ("I", "D", or "Panel")
   direction <- as.character(predictors[i,2]) 
   
-
-  ##Calculate PREDICTOR variable with user inputs
-  
-  # supply the source() function with the filepath of the version of the predictor variable you want to use 
-  fourCornerstonesScript <- paste(scriptDir, "CurrentBatchFunctionFourCornerstones.R", sep="/")
-  source(fourCornerstonesScript)
-  
-  
-  # for each marker, check if the user has requested any analyses
-  any.requested <- rowSums(predictors[,! (names(predictors) %in% c("Predictor","Direction"))])[[i]]
-
-  #if not, skip to the next one
-  if (any.requested > 0) {
-    # by now, all the variables needed for the calculatePREDICTOR() function have been set. no need to adjust anything
-    output <- calculatePREDICTOR(data, predictor, genderDiagnoses, direction, increasedPanel, decreasedPanel, LEVELS, slopes, MAX, maxSlopes)
-  
-  
-    #get processed data
-    data.out <- output[[1]]
-    #if the user inputs no increased predictor and just one decreased predictor
-    #this will automatically be set to TRUE, otherwise FALSE
-    singleNegativePredictor <- output[[2]]
-    #get list of what increased predictors are in the PREDICTOR variable
-    #and what decreased predictors are in the predictor variable, just for reference
-    increasedPredictors <- output[[3]]
-    decreasedPredictors <- output[[4]]
-  
-    #Split dataset by diagnosis and gender as requested #
-    genderList <- NULL
-    if (predictors[i,"Female"]){
-      genderList <- "F"
-    }
-
-    if (predictors[i,"Male"]){
-      genderList <- c(genderList,"M")
-    }
-  
-    dxList <- NULL 
+  tryCatch({
     
-    for (dx in diagnoses) {
+    ##Calculate PREDICTOR variable with user inputs
+    
+    # supply the source() function with the filepath of the version of the predictor variable you want to use 
+    fourCornerstonesScript <- paste(scriptDir, "CurrentBatchFunctionFourCornerstones.R", sep="/")
+    source(fourCornerstonesScript)
+    
+    
+    # for each marker, check if the user has requested any analyses
+    any.requested <- rowSums(predictors[,! (names(predictors) %in% c("Predictor","Direction"))])[[i]]
+    
+    #if not, skip to the next one
+    if (any.requested > 0) {
+      # by now, all the variables needed for the calculatePREDICTOR() function have been set. no need to adjust anything
+      output <- calculatePREDICTOR(data, predictor, genderDiagnoses, direction, increasedPanel, decreasedPanel, LEVELS, slopes, MAX, maxSlopes)
+      
+      
+      #get processed data
+      data.out <- output[[1]]
+      #if the user inputs no increased predictor and just one decreased predictor
+      #this will automatically be set to TRUE, otherwise FALSE
+      singleNegativePredictor <- output[[2]]
+      #get list of what increased predictors are in the PREDICTOR variable
+      #and what decreased predictors are in the predictor variable, just for reference
+      increasedPredictors <- output[[3]]
+      decreasedPredictors <- output[[4]]
+      
+      #Split dataset by diagnosis and gender as requested #
+      genderList <- NULL
+      if (predictors[i,"Female"]){
+        genderList <- "F"
+      }
+      
+      if (predictors[i,"Male"]){
+        genderList <- c(genderList,"M")
+      }
+      
+      dxList <- NULL 
+      
+      for (dx in diagnoses) {
         if (predictors[i, dx]) {
-            dxList <- c(dxList, dx)
+          dxList <- c(dxList, dx)
         }  
+      }
+      
+      # OLD CODE:
+      #    if (predictors[i,"BP"]){
+      #      dxList <- "BP"
+      #    }
+      #
+      #    if (predictors[i,"MDD"]){
+      #      dxList <- c(dxList,"MDD")
+      #    }
+      #    
+      #    if (predictors[i,"SZ"]){
+      #      dxList <- c(dxList,"SZ")
+      #    }
+      #
+      #    if (predictors[i,"SZA"]){
+      #      dxList <- c(dxList,"SZA")
+      #    }
+      #
+      #    if (predictors[i,"PTSD"]){
+      #      dxList <- c(dxList,"PTSD")
+      #    }
+      #
+      #    if (predictors[i,"PSYCHOSIS"]){
+      #      dxList <- c(dxList,"PSYCHOSIS")
+      #    }
+      
+      all <- FALSE
+      if (predictors[i,"All"]){
+        all <- TRUE
+      }
+      
+      ####################################################################################################
+      
+      ######################## (all the stats) #################################################
+      
+      
+      # for each gender requested
+      
+      if (all == TRUE) {
+        dataAll <- data.out
+        
+        tableRow <- c("Validation", predictor, direction)
+        rocFit <- roc.area(dataAll$ROC,dataAll$PREDICTOR)
+        
+        tableRow <- c(tableRow, rocFit$n.total)
+        
+        corData <- dataAll
+        
+        #All t-test between presence of SI and no SI
+        #tFit <- t.test(dataAll$PREDICTOR[dataAll$ROC == 1],
+        #              dataAll$PREDICTOR[dataAll$ROC ==0],       
+        #             alternative = "greater" )
+        #    tableRow <- c(tableRow, tFit$p.value)
+        ANOVA<- oneway.test(corData$PREDICTOR ~ corData$ValCategory, var.equal = TRUE)
+        #tFit<- aov(dataAll$PREDICTOR ~ dataAll$ValCategory)
+        #oneway.test(corData$PREDICTOR ~ corData$ValCategory, var.equal = TRUE)
+        Stepwise <- aov(corData$PREDICTOR ~ corData$ValCategory)
+        AOVStepwise<- TukeyHSD(Stepwise)
+        tableRow <- c(tableRow, ANOVA$p.value)
+        
+        
+        diffs  <- AOVStepwise$'corData$ValCategory'[, 1]
+        needed <- c("High-Clinical", "Low-Clinical", "Low-High")
+        if (!all(needed %in% names(diffs))) {
+          # One or more severity tiers (Low/High/Clinical) had no usable data for
+          # this predictor, so the full Low -> High -> Clinical gradient cannot be
+          # assessed. Distinct from a predictor that WAS tested and found not stepwise.
+          Stepwise <- "Not Evaluable"
+          notEvaluablePredictors <- c(notEvaluablePredictors, predictor)
+        } else if (all(diffs[needed] < 0)) {
+          Stepwise <- "Stepwise"      # Clinical > High > Low: rises at every step
+        } else {
+          Stepwise <- "Not Stepwise"  # all three tiers present, but not monotonic
+        }
+        
+        tableRow <- c(tableRow, Stepwise)
+        table <- rbind(table, tableRow)
+        rm(dataAll)
+      }
+      
+      cat(".")
     }
-
-    # OLD CODE:
-#    if (predictors[i,"BP"]){
-#      dxList <- "BP"
-#    }
-#
-#    if (predictors[i,"MDD"]){
-#      dxList <- c(dxList,"MDD")
-#    }
-#    
-#    if (predictors[i,"SZ"]){
-#      dxList <- c(dxList,"SZ")
-#    }
-#
-#    if (predictors[i,"SZA"]){
-#      dxList <- c(dxList,"SZA")
-#    }
-#
-#    if (predictors[i,"PTSD"]){
-#      dxList <- c(dxList,"PTSD")
-#    }
-#
-#    if (predictors[i,"PSYCHOSIS"]){
-#      dxList <- c(dxList,"PSYCHOSIS")
-#    }
-
-    all <- FALSE
-    if (predictors[i,"All"]){
-      all <- TRUE
-    }
-  
-    ####################################################################################################
-  
-    ######################## (all the stats) #################################################
-  
-
-    # for each gender requested
-
-    if (all == TRUE) {
-      dataAll <- data.out
-    
-      tableRow <- c("Validation", predictor, direction)
-      rocFit <- roc.area(dataAll$ROC,dataAll$PREDICTOR)
-   
-      tableRow <- c(tableRow, rocFit$n.total)
-    
-      corData <- dataAll
-    
-      #All t-test between presence of SI and no SI
-      #tFit <- t.test(dataAll$PREDICTOR[dataAll$ROC == 1],
-      #              dataAll$PREDICTOR[dataAll$ROC ==0],       
-      #             alternative = "greater" )
-       #    tableRow <- c(tableRow, tFit$p.value)
-      ANOVA<- oneway.test(corData$PREDICTOR ~ corData$ValCategory, var.equal = TRUE)
-      #tFit<- aov(dataAll$PREDICTOR ~ dataAll$ValCategory)
-      #oneway.test(corData$PREDICTOR ~ corData$ValCategory, var.equal = TRUE)
-      Stepwise <- aov(corData$PREDICTOR ~ corData$ValCategory)
-      AOVStepwise<- TukeyHSD(Stepwise)
-      tableRow <- c(tableRow, ANOVA$p.value)
-    
-    
-      if (AOVStepwise$'corData$ValCategory'[,1]["High-Clinical"] < 0
-           && AOVStepwise$'corData$ValCategory'[,1]["Low-Clinical"] < 0
-           && AOVStepwise$'corData$ValCategory'[,1]["Low-High"] < 0   ) {
-        Stepwise <- "Stepwise"
-      } else Stepwise <- "Not Stepwise"
-
-      tableRow <- c(tableRow, Stepwise)
-      table <- rbind(table, tableRow)
-      rm(dataAll)
-    }
-  
-    cat(".")
-  }
+  }, error = function(e) {
+    failedPredictors[[length(failedPredictors) + 1]] <<- predictor
+    cat("\n[SKIPPED] predictor ", predictor, " - ", conditionMessage(e), "\n", sep = "")
+  })
   
 }
 
@@ -372,7 +397,24 @@ for (i in 1:(nrow(predictors))) {
 
 table <- table[-1,] #remove first placeholder row
 
-currentTimeStamp = Sys.time()
+currentTimeStamp = format(Sys.time(), "%Y-%m-%d_%H-%M-%S")
+#Produces log of non evaluable products
+if (length(notEvaluablePredictors) > 0) {
+  cat("\n==== NOT EVALUABLE: ", length(notEvaluablePredictors),
+      " predictor(s) missing >=1 severity tier ====\n", sep = "")
+  write.csv(data.frame(NotEvaluablePredictor = notEvaluablePredictors),
+            file = paste0(csvOutputFolder, "/validation-not-evaluable ", currentTimeStamp, ".csv"),
+            row.names = FALSE)
+}
+# Report any predictors that were skipped due to runtime errors
+if (length(failedPredictors) > 0) {
+  cat("\n==== SKIPPED ", length(failedPredictors), " PREDICTOR(S) ====\n", sep = "")
+  cat(paste(failedPredictors, collapse = "\n"), "\n")
+  skippedFile <- paste0(csvOutputFolder, "/validation-skipped-predictors ", currentTimeStamp, ".csv")
+  write.csv(data.frame(SkippedPredictor = failedPredictors), file = skippedFile, row.names = FALSE)
+} else {
+  cat("\nNo predictors skipped.\n")
+}
 
 if (correctTies ) {
   csvOutput <- paste0(csvOutputFolder, "/predictions output CORRECT TIES ", testName, " ", currentTimeStamp)
@@ -407,4 +449,3 @@ cat("\nValidation output file created:", csvOutput, "\n")
 
 #write.csv(corData, file="Z:\\Female Suicide\\12 Female Intra Suicide With Male Evidence\\tempDatasetFORDan1.csv")
 #file.show("Z:\\Female Suicide\\12 Female Intra Suicide With Male Evidence\\tempDatasetFORDan1.csv")
-
