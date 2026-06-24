@@ -197,6 +197,22 @@ public class HibernateUtils {
 	public static SessionFactory getSessionFactory() {
 		return sessionFactory;
 	}
+
+	/**
+	 * Closes the Hibernate {@link SessionFactory}, which in turn shuts down the C3P0
+	 * connection pool and its helper threads. Should be called on web application shutdown
+	 * to avoid leaking pool threads across redeploys.
+	 */
+	public static void shutdown() {
+		try {
+			if (sessionFactory != null && !sessionFactory.isClosed()) {
+				sessionFactory.close();
+				log.info("Hibernate SessionFactory closed (C3P0 pool shut down).");
+			}
+		} catch (Exception e) {
+			log.warning("Error closing Hibernate SessionFactory: " + e.getMessage());
+		}
+	}
 	
 	public static Session getSession() throws HibernateException {
 
