@@ -375,6 +375,11 @@ public class CohortDataTable extends DataTable {
         // Set cohort subjects to high score subject, who do NOT have a low score, and who
         // meet all the additional phene conditions (if any)
         
+        // Capture the independent (non-discovery) population BEFORE allSubjects gets reduced below.
+        TreeSet<String> eligibleSubjects = new TreeSet<>(allSubjects);
+        eligibleSubjects.removeAll(discoverySubjects);
+        boolean constraintDefinesValidation = (pheneConditions != null && !pheneConditions.isEmpty());
+
         TreeSet<String> cohortSubjects = allSubjects;
         cohortSubjects.removeAll(discoverySubjects);
         cohortSubjects.retainAll(pheneConditionsSubjects); // Intersection of non-discovery subjects with
@@ -476,28 +481,36 @@ public class CohortDataTable extends DataTable {
             }
         }
         
+
         List<String> subjects = new ArrayList<String>();
         subjects.addAll(cohortSubjects);
-
         TreeSet<String> validationSubjects = new TreeSet<String>();
         TreeSet<String> testingSubjects    = new TreeSet<String>();
-        
+
+        // Clamp the split fraction (NaN/blank -> whole candidate group to validation in constraint mode)
+        double pct = percentInValidation;
+        if (Double.isNaN(pct)) pct = constraintDefinesValidation ? 1.0 : 0.0;
+        pct = Math.max(0.0, Math.min(1.0, pct));
+
         Random rand = new Random(RANDOM_SEED);
         Collections.shuffle(subjects, rand);
         int count = subjects.size();
-
         for (int i = 0; i < count; i++) {
             double percent = (i + 0.5) / count;
-
-
-            if (percent <= percentInValidation) {
+            if (percent <= pct) {
                 validationSubjects.add(subjects.get(i));
             }
-            else {
-                testingSubjects.add(subjects.get(i));
-            }
         }
-        
+        // testing is no longer assigned here — it's the independent remainder, below
+
+
+        // Testing = every eligible (non-discovery) subject NOT used for validation
+        testingSubjects.addAll(eligibleSubjects);
+        testingSubjects.removeAll(validationSubjects);
+
+
+
+
         for (ArrayList<String> row : this.data) {
             String subject = row.get(subjectIndex);
 
