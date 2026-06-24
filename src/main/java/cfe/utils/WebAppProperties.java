@@ -44,10 +44,10 @@ public class WebAppProperties {
 	private static final String ADMIN_PASSWORD_PROPERTY = "admin.password";
 	
 	public static final String RSCRIPT_PATH_PROPERTY = "rscript.path";
-	private static final String DEFAULT_RSCRIPT_PATH  = "/usr/bin/Rscript";
-	   
-    public static final String PYTHON3_PATH_PROPERTY = "python3.path";
-    private static final String DEFAULT_PYTHON3_PATH  = "/usr/bin/python3";
+	private static final String DEFAULT_RSCRIPT_PATH = "C:\\Users\\PBC-Niculescu-Lab\\AppData\\Local\\Programs\\R\\R-4.5.1\\bin\\Rscript.exe";
+	
+	public static final String PYTHON3_PATH_PROPERTY = "python3.path";
+	private static final String DEFAULT_PYTHON3_PATH  = "python";
     
     public static final String TEMP_DIR = "temp.dir";
     
@@ -113,7 +113,17 @@ public class WebAppProperties {
 	}
 	
 	public static String getRscriptPath() {
-		return properties.getProperty( RSCRIPT_PATH_PROPERTY, DEFAULT_RSCRIPT_PATH );
+		String configured = properties.getProperty( RSCRIPT_PATH_PROPERTY );
+		if (configured != null && !configured.trim().isEmpty()) {
+			return configured;   // admin explicitly set rscript.path; trust it
+		}
+		// No rscript.path set: prefer the bundled default, but if that exact path no longer
+		// exists (e.g. R was upgraded and the versioned folder name changed), fall back to
+		// "Rscript" on the PATH so the app still finds R instead of failing to launch it.
+		if (new java.io.File(DEFAULT_RSCRIPT_PATH).isFile()) {
+			return DEFAULT_RSCRIPT_PATH;
+		}
+		return "Rscript";
 	}
     
     public static String getPython3Path() {
