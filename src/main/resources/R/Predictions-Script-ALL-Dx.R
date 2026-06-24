@@ -32,7 +32,7 @@ masterSheetCsvFile          <- args[6]
 predictorListCsvFile        <- args[7]
 specialPredictorListCsvFile <- args[8]
 outputDir                   <- args[9]
-
+cat("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",outputDir)
 cat("\nTest:", testType, studyType, "\n")
 cat("Phene:", phene, "\n")
 cat("Phene High Cutoff:", pheneHighCutoff, "\n\n")

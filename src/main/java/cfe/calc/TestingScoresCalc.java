@@ -1752,50 +1752,90 @@ public class TestingScoresCalc {
         
         return result;
     }
-    
-    
+
+
     public DataTable getRScriptOutputFile(String rScriptOutput) throws Exception {
         String outputFile = null;
-        
-        //---------------------------------------------------------------
-        // Get the Prediction script output
-        //---------------------------------------------------------------
-        String predictionFilePatternString = "Prediction output file created:.*(/var/lib/tomcat9/work/[^\\n\\r]*\\.csv)";
 
-        Pattern predictionFilePattern = Pattern.compile(predictionFilePatternString);
+        //---------------------------------------------------------------
+        // Find the Prediction script output CSV path
+        //---------------------------------------------------------------
 
-        String lines[] = rScriptOutput.split("\\r?\\n");
-        for (String line: lines) {
+        // Matches:
+        // Prediction output file created: C:\tmp\file.csv
+        // Prediction output file created: /var/lib/tomcat9/work/file.csv
+        String predictionFilePatternString =
+                "Prediction output file created:\\s*(.*?\\.csv)";
+
+        Pattern predictionFilePattern = Pattern.compile(
+                predictionFilePatternString,
+                Pattern.CASE_INSENSITIVE
+        );
+
+        String[] lines = rScriptOutput.split("\\r?\\n");
+
+        for (String line : lines) {
+
             Matcher predictionMatcher = predictionFilePattern.matcher(line);
 
-                   if (predictionMatcher.find()) {
-                        outputFile = predictionMatcher.group(1).trim();  // group(1) is the full path
-                        log.info("Extracted full prediction CSV path: \"" + outputFile + "\"");
-} 
-        }
-        if (outputFile == null || outputFile.isEmpty()) {
-            String message = "Can't find output file from Prediction R script.";
-            log.severe(message);
-            if (outputFile == null) {
-                log.severe("outputFile is NULL");
-            } else {
-                log.severe("outputFile is EMPTY string (length 0)");
-            }
+            if (predictionMatcher.find()) {
 
-            log.severe("Full R script output for debugging:\n" + rScriptOutput);
+                outputFile = predictionMatcher.group(1).trim();
+
+                log.info("Extracted prediction CSV path: \"" + outputFile + "\"");
+
+                break;
+            }
+        }
+
+
+        //---------------------------------------------------------------
+        // No output file found
+        //---------------------------------------------------------------
+
+        if (outputFile == null || outputFile.isEmpty()) {
+
+            String message = "Can't find output file from Prediction R script.";
+
+            log.severe(message);
+            log.severe("Full R script output:\n" + rScriptOutput);
+
             throw new Exception(message);
         }
 
-        // Only run the fallback if we have a path but it's incomplete (not starting with the work dir)
-        if (!outputFile.startsWith("/var/lib/tomcat9/work/")) {
-            // Fallback: prepend the known work dir
-            outputFile = "/var/lib/tomcat9/work/" + outputFile.replaceFirst("^/", "");
-            log.info("Fixed incomplete path to: " + outputFile);
+
+        //---------------------------------------------------------------
+        // Normalize path separators
+        //---------------------------------------------------------------
+
+        outputFile = outputFile.replace("\"", "").trim();
+
+
+        //---------------------------------------------------------------
+        // Validate file exists
+        //---------------------------------------------------------------
+
+        File csvFile = new File(outputFile);
+
+        if (!csvFile.exists()) {
+
+            log.severe("CSV file does not exist: " + outputFile);
+
+            throw new Exception(
+                    "Prediction CSV file not found: " + outputFile
+            );
         }
-        
+
+
+        //---------------------------------------------------------------
+        // Load CSV
+        //---------------------------------------------------------------
+
         DataTable dataTable = new DataTable(null);
+
         dataTable.initializeToCsv(outputFile);
-        
+
+
         return dataTable;
     }
     
