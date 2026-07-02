@@ -105,7 +105,8 @@ public class ValidationCohortCalc {
 	    CohortDataTable cohortData = new CohortDataTable();
 	    cohortData.setKey(null);
 	    cohortData.initializeToWorkbookSheet(sheet);
-	    cohortData.setKey("Subject Identifiers.PheneVisit");
+		// Use AffyVisit
+	    cohortData.setKey("Subject Identifiers.AffyVisit");
 
 	    this.discoveryPhene      = inputResults.getPhene();
 	    this.discoveryLowCutoff  = inputResults.getLowCutoff();
@@ -142,14 +143,14 @@ public class ValidationCohortCalc {
 	    // Modify (all) cohort data table
 	    cohortData.addCohort("validation", validationSubjects);
 	    cohortData.addCohort("testing", testingSubjects);
-	    String[] sortColumns = {"Cohort", "Subject", "Subject Identifiers.PheneVisit"};
+	    String[] sortColumns = {"Cohort", "Subject", "Subject Identifiers.AffyVisit"};
 	    cohortData.sortWithBlanksLast(sortColumns);            
 
 	    // Create validation cohort data table
 	    ArrayList<String> columns = new ArrayList<String>();
 	    columns.add("Subject");
 	    columns.add("VisitNumber");
-	    columns.add("Subject Identifiers.PheneVisit");
+	    columns.add("Subject Identifiers.AffyVisit");
 	    columns.add("AffyVisit");
 	    columns.add("Visit Date");
 	    columns.add("Gender(M/F)");
@@ -175,7 +176,7 @@ public class ValidationCohortCalc {
 
 
 	    // Filter to get only needed columns
-	    DataTable validationCohort = cohortData.filter("Subject Identifiers.PheneVisit", columns);
+	    DataTable validationCohort = cohortData.filter("Subject Identifiers.AffyVisit", columns);
 
 	    String[] validationSortColumns = {"Subject", "VisitNumber"};
 	    validationCohort.sort(validationSortColumns);  
@@ -292,7 +293,7 @@ public class ValidationCohortCalc {
 	    ArrayList<String> checkColumns = new ArrayList<String>();
 	    checkColumns.add("Subject");
 	    checkColumns.add("VisitNumber");
-	    checkColumns.add("Subject Identifiers.PheneVisit");
+	    checkColumns.add("Subject Identifiers.AffyVisit");
 	    checkColumns.add("AffyVisit");
 	    checkColumns.add("Visit Date");
 	    checkColumns.add(this.discoveryPhene);
