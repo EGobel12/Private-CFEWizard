@@ -244,7 +244,7 @@ public class TestingScoresCalc {
         CohortDataTable cohortDataTable = new CohortDataTable();
         cohortDataTable.setKey(null);
         cohortDataTable.initializeToWorkbookSheet(sheet);
-        // cohortDataTable.setKey("Subject Identifiers.AffyVisit");
+        // cohortDataTable.setKey("Subject Identifiers.PheneVisit");
 
         phenes = new ArrayList<String>();
         phenes.add("");
@@ -322,8 +322,8 @@ public class TestingScoresCalc {
             this.updatedMasterSheetTempFile = tempFile.getAbsolutePath();
         }
         
-        // Needs to use AffyVisit
-        DataTable masterSheet = new DataTable("Subject Identifiers.AffyVisit");
+
+        DataTable masterSheet = new DataTable("Subject Identifiers.PheneVisit");
         if (updatedMasterSheetTempFile != null) {
             masterSheet.initializeToCsv(updatedMasterSheetTempFile);
         }
@@ -1067,8 +1067,8 @@ public class TestingScoresCalc {
             throw new Exception("Unable to get results spreadsheet from database for results ID "
                 + testingDataId + ".");
         }
-        //Use Subject Identifiers.AffyVisit
-        String key = "Subject Identifiers.AffyVisit";
+        
+        String key = "Subject Identifiers.PheneVisit";
         
         XSSFSheet sheet = workbook.getSheet(CfeResultsSheets.TESTING_COHORT_DATA);
         if (sheet == null) {
@@ -1085,7 +1085,7 @@ public class TestingScoresCalc {
         
         masterSheetDataTable.moveColumn("Subject", 0);
         
-        masterSheetDataTable.moveColumn("Subject Identifiers.AffyVisit", 1);
+        masterSheetDataTable.moveColumn("Subject Identifiers.PheneVisit", 1);
         
         masterSheetDataTable.moveColumn("AffyVisit", 2);
         
@@ -1329,7 +1329,7 @@ public class TestingScoresCalc {
                         // ... <phene-visit> <value>               <value>
                         // ... <phene-visit> <value>               <value>
                         
-                        //int rowIndex = masterSheetDataTable.getRowIndex("Subject Identifiers.AffyVisit", pheneVisit);
+                        //int rowIndex = masterSheetDataTable.getRowIndex("Subject Identifiers.PheneVisit", pheneVisit);
                         //int rowIndex = masterSheetDataTable.getRowIndex("AffyVisit", pheneVisit);
                         Integer rowIndex = affyVisitToRowNumMap.get(pheneVisit);
                         if (rowIndex != null && rowIndex >= 0) {

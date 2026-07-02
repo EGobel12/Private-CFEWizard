@@ -299,7 +299,7 @@ public class CohortDataTable extends DataTable {
         int subjectIndex = this.getColumnIndexTrimAndIgnoreCase("Subject");
         int pheneIndex   = this.getColumnIndexTrimAndIgnoreCase(phene.trim());
         int cohortIndex  = this.getColumnIndexTrimAndIgnoreCase("Cohort");
-        int pheneVisitIndex = this.getColumnIndexTrimAndIgnoreCase("Subject Identifiers.AffyVisit");
+        int pheneVisitIndex = this.getColumnIndexTrimAndIgnoreCase("Subject Identifiers.PheneVisit");
         
         //int clinicalPheneIndex = this.getColumnIndexTrimAndIgnoreCase(clinicalPhene.trim());
         
@@ -313,7 +313,7 @@ public class CohortDataTable extends DataTable {
             throw new Exception("Can't find \"Cohort\" column in cohort data.");
         }
         else if (pheneVisitIndex < 0) {
-            throw new Exception("Can't find phene visit \"Subject Identifiers.AffyVisit\" column in cohort data.");
+            throw new Exception("Can't find phene visit \"Subject Identifiers.PheneVisit\" column in cohort data.");
         }
         
         //else if (clinicalPheneIndex < 0) {
@@ -561,7 +561,7 @@ public class CohortDataTable extends DataTable {
 		    throw new Exception("Phene column \"" + phene + "\" could not be found in the cohort data table while trying to get discovery cohort.");
 		}
 		
-		int pheneVisitIndex = this.getColumnIndexTrimAndIgnoreCase("Subject Identifiers.AffyVisit");
+		int pheneVisitIndex = this.getColumnIndexTrimAndIgnoreCase("Subject Identifiers.PheneVisit");
 		if (pheneVisitIndex == -1) {
 		    throw new Exception("PheneVisit column could not be found in cohort data table.");    
 		}
@@ -730,7 +730,7 @@ public class CohortDataTable extends DataTable {
         }
         
         log.info("Before cohort data table enhancement sort.");
-        String[] sortColumns = {"Cohort", "Subject", "Subject Identifiers.AffyVisit"};
+        String[] sortColumns = {"Cohort", "Subject", "Subject Identifiers.PheneVisit"};
         this.sortWithBlanksLast(sortColumns);
     }
     
@@ -835,7 +835,7 @@ public class CohortDataTable extends DataTable {
 	public DataTable getBigData(String phene) throws Exception {
 	    DataTable bigData = new DataTable(null);
 	    
-	    String bigDataKey = "Subject Identifiers.AffyVisit";
+	    String bigDataKey = "Subject Identifiers.PheneVisit";
    
 	    //ArrayList<String> phenes       = this.getPhenes();
 	    ArrayList<String> demographics = this.getTableNonKeyColumns("Demographics");

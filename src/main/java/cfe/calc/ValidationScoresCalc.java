@@ -459,7 +459,7 @@ public class ValidationScoresCalc {
 	            // there is an updated master sheet or not - for no update case, can use the Discovery Cohort Info values
 	            // (or calculate from generated master sheet?)
 	            //-----------------------------------------------------------------------------------------------------------
-	            String key = "Subject Identifiers.AffyVisit";
+	            String key = "Subject Identifiers.PheneVisit";
 	            DataTable updatedMasterSheetValues = new DataTable(key);
 	            // Want all columns up to "Biomarkers"
 	            List<String> header = Arrays.asList( CsvUtil.getHeader(updatedMasterSheetContents) );
@@ -589,7 +589,7 @@ public class ValidationScoresCalc {
 	
 	
 	public void updateCohortData(CfeResults cfeResults, DataTable updatedMasterSheet) throws Exception {
-	    String dataTableKey = "Subject Identifiers.AffyVisit";
+	    String dataTableKey = "Subject Identifiers.PheneVisit";
 
 	    XSSFWorkbook workbook = cfeResults.getResultsSpreadsheet();
 
@@ -637,7 +637,7 @@ public class ValidationScoresCalc {
 	            + validationDataId + ".");
 	    }
 	    
-	    String key = "Subject Identifiers.AffyVisit";
+	    String key = "Subject Identifiers.PheneVisit";
 	    
 	    XSSFSheet sheet = workbook.getSheet(CfeResultsSheets.VALIDATION_COHORT);
 	    if (sheet == null) {

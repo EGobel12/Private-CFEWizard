@@ -290,8 +290,7 @@ public class TestingCohortsCalc {
 
 
             String keyColumn = null;
-            // Here it takes Subject Identifiers.AffyVisit when it should be taking it from Subject Identifiers.AffyVisit
-            DataTable testingCohortData = DataTable.join(keyColumn, "TestingVisit", "Subject Identifiers.AffyVisit",
+            DataTable testingCohortData = DataTable.join(keyColumn, "TestingVisit", "Subject Identifiers.PheneVisit",
                     hospitalizationsData, cohortDataForTesting, DataTable.JoinType.RIGHT_OUTER);
             testingCohortData.renameColumn("Time to 1st Hosp", "time");
 
@@ -358,8 +357,7 @@ public class TestingCohortsCalc {
             ArrayList<String> checkColumns = new ArrayList<String>();
             checkColumns.add("Subject");
             checkColumns.add("VisitNumber");
-            // Here, it needs to be taking Subject Identifiers.AffyVisit
-            checkColumns.add("Subject Identifiers.AffyVisit");
+            checkColumns.add("Subject Identifiers.PheneVisit");
             checkColumns.add("AffyVisit");
             checkColumns.add("Visit Date");
             checkColumns.add(this.discoveryPhene);
@@ -529,8 +527,8 @@ public class TestingCohortsCalc {
         XSSFWorkbook workbook = this.validationResults.getResultsSpreadsheet();
         
         XSSFSheet sheet = workbook.getSheet(CfeResultsSheets.COHORT_DATA);
-        // Take Subject Identifiers.AffyVisit
-        String originalKeyColumn = "Subject Identifiers.AffyVisit";
+        
+        String originalKeyColumn = "Subject Identifiers.PheneVisit";
         String originalVisitDateColumn = "Visit Date";
         
         List<String> filterColumns = new ArrayList<String>();
@@ -543,7 +541,6 @@ public class TestingCohortsCalc {
         
         pheneVisits = pheneVisits.filter(originalKeyColumn, filterColumns);
         pheneVisits.renameColumn(originalKeyColumn, "TestingVisit");
-        // Take Subject Identifiers.AffyVisit? Is PheneVisit date accurate
         pheneVisits.renameColumn(originalVisitDateColumn, "PheneVisit Date");
         
         // Create the temporary CSV file
